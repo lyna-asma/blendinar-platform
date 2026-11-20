@@ -15,6 +15,46 @@ export const users = pgTable('users', {
   isVerified: boolean('is_verified').notNull().default(false),
   emailVerified: boolean('email_verified').notNull().default(false),
   phoneVerified: boolean('phone_verified').notNull().default(false),
+  passportVerified: boolean('passport_verified').notNull().default(false),
+  kycStatus: text('kyc_status', {
+    enum: [
+      'unverified_passport',
+      'prechecked_pending_agent',
+      'verified',
+      'passport_rejected',
+      'pending_admin_review',
+    ],
+  })
+    .notNull()
+    .default('unverified_passport'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const passportVerifications = pgTable('passport_verifications', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  passportHash: text('passport_hash').notNull().unique(),
+  maskedHint: text('masked_hint').notNull(),
+  issuingCountry: text('issuing_country').notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  verificationStatus: text('verification_status', {
+    enum: [
+      'prechecked_pending_agent',
+      'verified',
+      'passport_rejected',
+      'pending_admin_review',
+    ],
+  }).notNull(),
+  anomalyReason: text('anomaly_reason'),
+  verifiedByAgentId: integer('verified_by_agent_id').references(() => users.id, {
+    onDelete: 'set null',
+  }),
+  verifiedAt: timestamp('verified_at'),
+  rejectionReason: text('rejection_reason'),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 

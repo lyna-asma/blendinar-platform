@@ -1,6 +1,6 @@
 # 04 — Security, Authentication, Simulated OTP & RBAC
 
-This guide explains how the platform verifies **who you are** (**Authentication**) and **what you are allowed to do** (**Authorization / RBAC**), covering what runs in `src/` on `next-product` (`Tasks 16–19` implemented) and the remaining planned Blendinar v1 security architecture.
+This guide explains how the platform verifies **who you are** (**Authentication**) and **what you are allowed to do** (**Authorization / RBAC**), covering what runs in `src/` on `next-product` (`Tasks 16–20` implemented) and the remaining planned Blendinar v1 security architecture.
 
 ---
 
@@ -76,48 +76,78 @@ In [`src/services/otp.js`](../src/services/otp.js):
 
 ---
 
-## 4. Permissions & Role Checks (Implemented Today + Tasks 18–19)
+## 4. Permissions & Role Checks (Implemented Today + Tasks 18–20)
 
 **RBAC** (*Role-Based Access Control*) restricts routes by user role in [`src/middleware/auth.js`](../src/middleware/auth.js):
 1. **`requireAuth`**: Validates `Authorization: Bearer <token>`, returning `401` if missing, malformed, tampered, or expired (after loading `getJwtSecret()`).
-2. **`requireRole(...roles)`**: Checks `req.user.role` against allowed roles (`customer`, `agent`, `merchant`, `admin` in `schema.js` from Task 19; active routes guard `customer`, `merchant`, `admin` today while `agent` endpoints follow in Milestone 3), returning `403` on mismatch.
+2. **`requireRole(...roles)`**: Checks `req.user.role` against allowed roles (`customer`, `agent`, `merchant`, `admin` in `schema.js` from Task 19; active routes guard `customer` `/api/customer/*`, `agent`/`admin` `/api/agent/*`, `merchant` `/api/merchant/*`, and `admin` `/api/admin/*`), returning `403` on mismatch.
 3. **`requireSelfOrAdmin`**: Defined in `src/middleware/auth.js` as a reusable guard for parameterized `:userId` routes (currently routes read `req.user.id` directly from the verified JWT rather than trusting client-supplied IDs).
 4. **No Self-Registered Admins/Agents & Hardened Admin Seeding (`Tasks 18–19`):** `POST /api/auth/register` rejects `role: 'admin'` and `role: 'agent'` with `403`. Admins are created solely by [`src/scripts/seed-admin.js`](../src/scripts/seed-admin.js), which supports `ADMIN_EMAIL` and/or `ADMIN_PHONE` with explicit non-empty `ADMIN_PASSWORD` (zero hardcoded fallbacks).
 5. **Production Fault-Injection Lock-Off:** `_testFailureAfterBalanceUpdate` is forced `false` whenever `NODE_ENV === 'production'`.
 
 ---
 
-## 5. Blendinar v1 Security, Authentication & Trust Model *(Task 19 Implemented; Tasks 20–28 Planned)*
+## 5. Two-Step Hybrid Passport KYC (`Task 20` Implemented, `O-02 Confirmed`)
 
-### 5.1 Email-Required Registration + Simulated Email OTP; Optional Phone Backup Recovery (`R7-B`, `O-01 Confirmed`, **Implemented in Task 19**)
+Blendinar v1 accepts **passports only** (real third-party camera OCR APIs and national IDs remain **Future**, and real-world legal sufficiency remains **Unverified**). Implemented across [`src/services/passport-mrz.js`](../src/services/passport-mrz.js), [`src/services/kyc.js`](../src/services/kyc.js), [`src/routes/customer.js`](../src/routes/customer.js), [`src/routes/agent.js`](../src/routes/agent.js), [`src/routes/admin.js`](../src/routes/admin.js), and [`src/services/wallet.js`](../src/services/wallet.js):
+
+1. **Stage 1 — Email OTP Separation:** Email verification (`email_verified = true`) starts `passport_verified = false`, `kyc_status = 'unverified_passport'`, and `topUpEligible = false`.
+2. **Stage 2 Step 1 — Customer In-App ICAO TD3 MRZ Pre-Scan (`POST /api/customer/kyc/passport/precheck`):**
+   - Rejects unverified-email or defensively suspended accounts (`403`) and rejects any prohibited photo/image fields (`photo`, `passportPhoto`, `image`, `rawImage`, `scanImage` -> `400`).
+   - Parses 2-line 44-character ICAO TD3 MRZ (`{ mrzLine1, mrzLine2 }` or 2-line `{ mrz }`), rejects non-`P` documents (`400 Only passports are supported in v1`), verifies all 5 ICAO 9303 mod-10 `[7, 3, 1]` check digits, validates calendar dates & century pivots (`birthDate <= todayUtc`, `expiresAt > now`), and stores only `passport_hash` (`SHA-256("${issuingCountry}:${passportNumber}")`), `masked_hint`, `issuing_country`, and `expires_at` (**zero raw photo, MRZ, or plaintext passport number persisted or returned**).
+   - NFD-normalized name matching routes matches to `prechecked_pending_agent` (`201`), name mismatches to `pending_admin_review` (`201`), and `passport_rejected` resubmissions to `pending_admin_review` (`200`, clearing prior agent/rejection fields). Uniqueness on `passport_hash` enforces 1 account per `(issuingCountry, passportNumber)`.
+3. **Stage 2 Step 2 — Agent Physical Double-Check (`GET /api/agent/kyc/customers/:userId`, `POST /api/agent/kyc/customers/:userId/decision`):**
+   - Displays pre-checked masked metadata side-by-side (`verification: null` when unverified).
+   - Rejects manual passport typing (`passportNumber`, `mrz`, `mrzLine1`, `mrzLine2` -> `400`).
+   - Approves (`passport_verified = true`, `kyc_status = 'verified'`) or rejects (mandatory `rejectionReason` -> `passport_rejected`) inside a deterministic row lock (`users` then `passport_verifications`), returning `403` if an `agent` attempts to decide a `pending_admin_review` record (while allowing `admin`), and emitting a `DEMO_MODE`-safe `[KYC SIMULATOR]` notification via `isOtpExposed()`.
+4. **Admin Escalation Queue (`GET /api/admin/kyc/reviews`, `POST /api/admin/kyc/customers/:userId/review`):** Allows Admin review across `pending_admin_review`, `prechecked_pending_agent`, and `passport_rejected` (`verified` -> `409`, `unverified_passport` -> `400`).
+5. **Stage 3 — Top-Up Eligibility Gate (`POST /api/agent/top-ups/check-eligibility` & `merchantTopUp`):** Requires active account, `email_verified`, `passport_verified = true`, `kyc_status = 'verified'`, and `expires_at > now` (`403` otherwise; legacy `merchantTopUp` rejects non-approved users once `kyc_status !== 'unverified_passport'`).
+
+```mermaid
+stateDiagram-v2
+    [*] --> unverified_passport : Email OTP verified (passport_verified=false)
+    unverified_passport --> prechecked_pending_agent : Step 1 valid TD3 MRZ + name match (201)
+    unverified_passport --> pending_admin_review : Step 1 name mismatch / anomaly (201)
+    prechecked_pending_agent --> verified : Step 2 Agent/Admin Approve (passport_verified=true)
+    prechecked_pending_agent --> passport_rejected : Step 2 Agent/Admin Reject + reason
+    passport_rejected --> pending_admin_review : Customer MRZ resubmission (200)
+    pending_admin_review --> verified : Admin Approve (passport_verified=true)
+    pending_admin_review --> passport_rejected : Admin Reject + reason
+```
+
+---
+
+## 6. Blendinar v1 Security, Authentication & Trust Model *(Tasks 19–20 Implemented; Tasks 21–28 Planned)*
+
+### 6.1 Email-Required Registration + Simulated Email OTP; Optional Phone Backup Recovery (`R7-B`, `O-01 Confirmed`, **Implemented in Task 19**)
 - Tourists and foreigners without an Algerian SIM card register and verify using **email + password** alone (**Confirmed**).
 - **Phone is strictly optional:** Empty phone inputs (`undefined`, `null`, `""`, whitespace) normalize to `NULL` so multiple phone-less tourists never trigger unique-constraint conflicts. Email is used for account access and communication (Blendinar makes no claim that email is inherently more secure than SMS).
 - **Backup Account Recovery (`O-01 Confirmed`):** Customers who optionally add and verify a phone number (`POST /api/auth/phone/send-otp`, `POST /api/auth/verify-phone`) can request a 6-digit simulated recovery OTP (`POST /api/auth/recover-password/request`) and reset their password (`POST /api/auth/recover-password`) without touching wallets or ledger rows.
 
-### 5.2 4-Stage Two-Step Hybrid Passport-Only Verification (`R7-C`, `O-02 Confirmed`, Task 20)
+### 6.2 4-Stage Two-Step Hybrid Passport-Only Verification (`R7-C`, `O-02 Confirmed`, **Implemented in Task 20**)
 Blendinar v1 accepts **passports only** (real third-party camera OCR APIs and national IDs are **Future**, and real-world legal sufficiency remains **Unverified**). Security and privacy boundaries separate 4 distinct stages while keeping physical verification genuine without turning employee Agents into manual KYC data-entry guards:
 1. **Stage 1 — Email OTP Verification:** Establishes verified login (`email_verified = true`, `0` Spendable Balance).
 2. **Stage 2 — Two-Step Hybrid Passport Verification (`O-02 Confirmed`):**
-   - **Step 1 (Customer In-App ICAO MRZ Pre-Scan):** Customer submits passport details / simulated 2-line **ICAO MRZ** in-app before their first top-up. The verifier parses MRZ, checks mathematical check digits, validates expiry and name match, enforces `1` account per passport via a unique **SHA-256 hash of `(issuing_country, passport_number)`**, stores masked hint/country/expiry (**never storing raw passport scan photos**), and sets status to **`prechecked_pending_agent`** (anomalies route to `pending_admin_review`).
+   - **Step 1 (Customer In-App ICAO MRZ Pre-Scan):** Customer submits simulated 2-line **ICAO MRZ** in-app before their first top-up. The verifier parses MRZ, checks mathematical check digits, validates expiry and name match, enforces `1` account per passport via a unique **SHA-256 hash of `(issuing_country, passport_number)`**, stores masked hint/country/expiry (**never storing raw passport scan photos, MRZ, or plaintext passport numbers**), and sets status to **`prechecked_pending_agent`** (anomalies/resubmissions route to `pending_admin_review`).
    - **Step 2 (Agent Physical Double-Check at First Top-Up):** When the customer arrives for their first cash top-up, the Agent Portal displays the pre-checked passport details side-by-side (**zero manual passport typing by the Agent**). The Agent checks the physical passport against the traveler and clicks **Approve** (`passport_verified = true`) or **Reject** (`passport_rejected`, with mandatory reason).
-3. **Stage 3 — Cash Top-Up Authorization:** Only customers approved in Step 2 (`passport_verified = true`) can complete a cash top-up with an Agent.
+3. **Stage 3 — Cash Top-Up Authorization:** Only customers approved in Step 2 (`passport_verified = true`, unexpired passport) pass `POST /api/agent/top-ups/check-eligibility`.
 4. **Stage 4 — Real Camera OCR APIs:** Explicitly **Future**.
 
-### 5.3 Customer-Facing In-App Agent Verification (`R8-B`, Task 23)
+### 6.3 Customer-Facing In-App Agent Verification (`R8-B`, Task 23)
 Physical badges, uniforms, or chat screenshots are **never** treated as security proof against impersonation. Inside their **own logged-in Blendinar account**, customers verify:
 - Registered Agent's name, role type (`Fixed-Location Office / Partner Point` vs. `Individual Agent`), and verification code.
 - Any `pending_hand_in` top-up recorded under that verified agent.
 
-### 5.4 4-Role RBAC & Live Account Suspension with Read-Only Mode (`R2-B`, `R15`, `O-03 Confirmed`, Tasks 21–22)
+### 6.4 4-Role RBAC & Live Account Suspension with Read-Only Mode (`R2-B`, `R15`, `O-03 Confirmed`, Tasks 21–22)
 - `requireRole` expands to 4 roles (`customer`, `agent`, `merchant`, `admin`). Public `/api/auth/register` blocks self-registration of both `agent` and `admin` (`403`).
 - **`requireAuth` Live DB Check & Read-Only Mode (`O-03 Confirmed`):** Every authenticated request checks live `users.status` (`active` vs. `suspended`) in PostgreSQL. Suspended customers **can log in in Read-Only Mode** (`GET` profile, separated 3 balances, transaction history, and suspension reason/appeal notice) so it is transparent their funds are preserved, while all financial or state-changing mutations (`POST` top-ups, payments, refunds, profile edits) fail immediately with **`403 Account suspended`**. In-flight pending top-ups and locked refunds stay held for Admin review, and existing balances/history are never erased.
 
-### 5.5 External Merchant API Keys & Redirect Safety (`R9-B`, Task 28)
+### 6.5 External Merchant API Keys & Redirect Safety (`R9-B`, Task 28)
 - Registered merchants receive an API key and a secret key stored **hashed at rest** (shown once on creation/rotation).
 - Checkout session creation validates `return_url` and `cancel_url` strictly (`http:`/`https:`, blocking `javascript:` XSS schemes and open-redirect abuse).
 - Hosted Checkout displays the merchant's registered domain and manual Admin verification badge (`Verified Merchant` vs. `Unverified Merchant — lower transaction limits apply`).
 
-### 5.6 Blendinar v1 Email Auth, Two-Step Passport KYC & Live Suspension Flow *(Planned)*
+### 6.6 Blendinar v1 Email Auth, Two-Step Passport KYC & Live Suspension Flow *(Tasks 19–20 Implemented; Task 21 Planned)*
 
 ```mermaid
 sequenceDiagram

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getCustomerBalance, getCustomerTransactions } from '../services/wallet.js';
 import { inspectPaymentRequest, confirmPaymentRequest } from '../services/payment.js';
+import { getCustomerKycSummary, submitPassportMrzPrecheck } from '../services/kyc.js';
 
 const router = Router();
 
@@ -92,6 +93,44 @@ router.post('/payment-requests/:code/confirm', async (req, res) => {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Error confirming payment request:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/customer/kyc/passport
+ * Return customer's passport KYC summary (never exposing hash, raw MRZ, passport number, or photos)
+ */
+router.get('/kyc/passport', async (req, res) => {
+  try {
+    const summary = await getCustomerKycSummary(req.user.id);
+    return res.status(200).json(summary);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error fetching passport KYC summary:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/customer/kyc/passport/precheck
+ * Step 1 of Two-Step Hybrid Passport KYC: ICAO TD3 MRZ pre-scan
+ */
+router.post('/kyc/passport/precheck', async (req, res) => {
+  try {
+    const result = await submitPassportMrzPrecheck({
+      userId: req.user.id,
+      actorStatus: req.user?.status ?? null,
+      body: req.body || {},
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error processing passport MRZ precheck:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

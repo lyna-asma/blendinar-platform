@@ -1,6 +1,6 @@
 # 01 — System Architecture & Layered Design
 
-## 1. The Big Picture: A "Layered Monolith" (`next-product`: Baseline v0 + Tasks 16–19)
+## 1. The Big Picture: A "Layered Monolith" (`next-product`: Baseline v0 + Tasks 16–20)
 
 This codebase is structured as a **Modular Layered Monolith**:
 * **Monolith** means the entire backend runs inside **one single Node.js program** rather than separate microservices.
@@ -15,6 +15,7 @@ flowchart TD
     subgraph HTTP_Layer ["Layer 1: Routes (src/routes/) — Implemented"]
         AuthR["auth.js (/api/auth)"]
         CustR["customer.js (/api/customer)"]
+        AgentR["agent.js (/api/agent)"]
         MerchR["merchant.js (/api/merchant)"]
         AdminR["admin.js (/api/admin)"]
     end
@@ -26,7 +27,8 @@ flowchart TD
 
     subgraph Domain_Layer ["Layer 3: Services (src/services/) — Business Rules & Money Math"]
         AuthSvc["auth.js (Email registration, login & O-01 phone recovery)"]
-        OtpSvc["otp.js (Simulated email & phone OTP codes)"]
+        OtpSvc["otp.js (Simulated email/phone OTP & DEMO_MODE guard)"]
+        PassportSvc["passport-mrz.js & kyc.js (ICAO TD3 MRZ pre-scan & Step 2 KYC)"]
         WalletSvc["wallet.js (Balances, history, wallet init, shop load/top-up)"]
         PaySvc["payment.js (6-char payment codes & confirmation)"]
         ValSvc["validation.js (Whole-DZD & MAX_SAFE_DINARS checks)"]
@@ -34,12 +36,13 @@ flowchart TD
 
     subgraph Data_Layer ["Layer 4: Database (src/db/) — Permanent Storage"]
         Drizzle["Drizzle ORM (Translates JS to SQL)"]
-        Schema["schema.js (6 tables, email-first users, multi-purpose otp_codes & CHECK constraints)"]
+        Schema["schema.js (7 tables: users + passport_verifications + CHECK constraints)"]
         PG[("PostgreSQL 16 Database")]
     end
 
     ExpressApp --> AuthR
     ExpressApp --> CustR
+    ExpressApp --> AgentR
     ExpressApp --> MerchR
     ExpressApp --> AdminR
 
@@ -52,13 +55,18 @@ flowchart TD
 
     CustR --> AuthMW --> RoleMW --> WalletSvc
     CustR --> PaySvc
+    CustR --> PassportSvc
+    AgentR --> AuthMW --> RoleMW --> PassportSvc
     MerchR --> AuthMW --> RoleMW --> WalletSvc
     MerchR --> PaySvc
     AdminR --> AuthMW --> RoleMW --> WalletSvc
+    AdminR --> PassportSvc
     PaySvc --> ValSvc
     WalletSvc --> ValSvc
+    PassportSvc --> OtpSvc
 
     OtpSvc --> Drizzle
+    PassportSvc --> Drizzle
     WalletSvc --> Drizzle
     PaySvc --> Drizzle
     Drizzle --> Schema --> PG
@@ -67,14 +75,14 @@ flowchart TD
 ### What Each Layer Does Today (`src/`)
 1. **Routes (`src/routes/`):** Receive HTTP requests, extract parameters/headers, delegate work to Services, and map errors to clean HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`).
 2. **Middleware (`src/middleware/auth.js`):** Security checkpoints checking signed **JWTs** (*JSON Web Tokens*) via `requireAuth` and role permissions via `requireRole`.
-3. **Services (`src/services/`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP (`otp.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`, `payment.js`).
+3. **Services (`src/services/`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP & `DEMO_MODE` guard (`otp.js`), two-step hybrid ICAO TD3 passport KYC (`passport-mrz.js`, `kyc.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`, `payment.js`).
 4. **Database (`src/db/`):** Uses **Drizzle ORM** (*Object-Relational Mapper*) and `pg` connection pooling (`src/db/index.js`) over PostgreSQL 16 (`src/db/schema.js`).
 
 ---
 
 ## 2. Why `src/app.js` and `src/index.js` Are Separate Files
 
-* **[`src/app.js`](../src/app.js)** configures Express middleware (`cors`, `express.json`) and mounts `/health`, `/api/health`, `/api/auth`, `/api/customer`, `/api/merchant`, and `/api/admin` **without opening a network port**.
+* **[`src/app.js`](../src/app.js)** configures Express middleware (`cors`, `express.json`) and mounts `/health`, `/api/health`, `/api/auth`, `/api/customer`, `/api/agent`, `/api/merchant`, and `/api/admin` **without opening a network port**.
 * **[`src/index.js`](../src/index.js)** loads `.env`, wires Vite/static frontend serving, and starts listening on `PORT` (default `3000`).
 
 ### Why Split Them?
@@ -86,7 +94,7 @@ flowchart TD
 
 ---
 
-## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–19)
+## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–20)
 
 | URL | Method | Access Today | Current Behavior |
 | :--- | :--- | :--- | :--- |
@@ -103,21 +111,28 @@ flowchart TD
 | `/api/customer/transactions` | `GET` | `customer` | Returns customer's chronological ledger history. |
 | `/api/customer/payment-requests/:code` | `GET` | `customer` | Previews shop name and amount for an active 5-min code. |
 | `/api/customer/payment-requests/:code/confirm` | `POST` | `customer` | Password-confirms payment with scoped `(user_id, endpoint, key)` idempotency + `request_hash` (Task 16). |
+| `/api/customer/kyc/passport` | `GET` | `customer` | Returns customer KYC status, `topUpEligible`, and masked verification summary (no hash/MRZ/passport number/photos, Task 20). |
+| `/api/customer/kyc/passport/precheck` | `POST` | `customer` | Step 1 ICAO TD3 2-line MRZ pre-scan: check digits, expiry, name match, unique SHA-256 `(country:number)` hash (`201` -> `prechecked_pending_agent` / `pending_admin_review`; `200` on `passport_rejected` resubmission, Task 20). |
+| `/api/agent/kyc/customers/:userId` | `GET` | `agent`, `admin` | Displays customer profile and masked pre-checked passport summary side-by-side (`verification: null` when unverified, Task 20). |
+| `/api/agent/kyc/customers/:userId/decision` | `POST` | `agent`, `admin` | Step 2 physical passport Approve/Reject (zero manual passport entry; `403` if `agent` tries `pending_admin_review`; emits `DEMO_MODE`-safe notification, Task 20). |
+| `/api/agent/top-ups/check-eligibility` | `POST` | `agent`, `admin` | Stage 3 top-up gate by `{ customerId }` or `{ customerEmail }`: returns `200 eligible: true` only when active, email-verified, `passport_verified`, and unexpired (`403` otherwise, Task 20). |
+| `/api/admin/kyc/reviews` | `GET` | `admin` | Lists passport KYC reviews filtered by `?status=` (defaults to `pending_admin_review`; supports `prechecked_pending_agent`, `verified`, `passport_rejected`, `all`, Task 20). |
+| `/api/admin/kyc/customers/:userId/review` | `POST` | `admin` | Admin Approve/Reject across `pending_admin_review`, `prechecked_pending_agent`, and `passport_rejected` (`verified` -> `409`, `unverified_passport` -> `400`, Task 20). |
 | `/api/merchant/payment-requests` | `POST` | `merchant` | Creates a 6-character single-use 5-minute payment code. |
-| `/api/merchant/top-up` | `POST` | `merchant` | Credits customer wallet from shop balance (Cohort v0 shop-float model; replaced in M4). |
+| `/api/merchant/top-up` | `POST` | `merchant` | Credits customer wallet from shop balance (Cohort v0 model; enforces Task 20 KYC gate when `kyc_status != 'unverified_passport'`; replaced in M4). |
 | `/api/admin/shops/:merchantId/load` | `POST` | `admin` | Loads new simulated funds into a shop wallet (Cohort v0; replaced in M4). |
 
 ---
 
 ## 4. Clean Error Handling
 
-Services attach `.statusCode` (`400`, `401`, `403`, `404`, etc.) to domain errors. Routes return `{ "error": "..." }` for known client/business errors and safely mask unexpected failures behind `500 Internal server error`.
+Services attach `.statusCode` (`400`, `401`, `403`, `404`, `409`) to domain errors. Routes return `{ "error": "..." }` for known client/business errors and safely mask unexpected failures behind `500 Internal server error`.
 
 ---
 
-## 5. Blendinar v1 Target Architecture Evolution *(Tasks 16–19 Implemented; Tasks 20–35 Planned)*
+## 5. Blendinar v1 Target Architecture Evolution *(Tasks 16–20 Implemented; Tasks 21–35 Planned)*
 
-As [`_docs/tasks.md`](../_docs/tasks.md) Milestones 1–9 are implemented on the `next-product` branch (`Tasks 16–19` implemented; `Tasks 20–35` remaining), the layered monolith expands cleanly while keeping the same 4-layer separation:
+As [`_docs/tasks.md`](../_docs/tasks.md) Milestones 1–9 are implemented on the `next-product` branch (`Tasks 16–20` implemented; `Tasks 21–35` remaining), the layered monolith expands cleanly while keeping the same 4-layer separation:
 
 ### Key Architectural Additions in Blendinar v1
 1. **4-Role & Live-Status Middleware (`src/middleware/`):**

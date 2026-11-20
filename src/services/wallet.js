@@ -401,6 +401,15 @@ export async function merchantTopUp({
       throw err;
     }
 
+    if (
+      customerUser.kycStatus !== 'unverified_passport' &&
+      (!customerUser.passportVerified || customerUser.kycStatus !== 'verified')
+    ) {
+      const err = new Error('Passport verification is not approved for top-up');
+      err.statusCode = 403;
+      throw err;
+    }
+
     // 4 & 5. Safely ensure merchant and customer wallets exist (initial balance 0)
     const merchantWallet = await ensureWalletInTx(tx, merchantUser.id);
     const customerWallet = await ensureWalletInTx(tx, customerUser.id);
