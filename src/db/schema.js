@@ -1,19 +1,30 @@
+import crypto from 'node:crypto';
 import { pgTable, serial, text, timestamp, boolean, bigint, integer, check, unique } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
-  phone: text('phone').notNull().unique(),
+  email: text('email')
+    .notNull()
+    .unique()
+    .$defaultFn(() => `legacy-${crypto.randomUUID()}@blendinar.local`),
+  phone: text('phone').unique(),
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
-  role: text('role', { enum: ['customer', 'merchant', 'admin'] }).notNull().default('customer'),
+  role: text('role', { enum: ['customer', 'agent', 'merchant', 'admin'] }).notNull().default('customer'),
   isVerified: boolean('is_verified').notNull().default(false),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  phoneVerified: boolean('phone_verified').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
 export const otpCodes = pgTable('otp_codes', {
   id: serial('id').primaryKey(),
-  phone: text('phone').notNull(),
+  userId: integer('user_id').references(() => users.id),
+  email: text('email'),
+  phone: text('phone'),
+  target: text('target'),
+  purpose: text('purpose', { enum: ['register', 'verify_phone', 'recovery'] }).notNull().default('register'),
   code: text('code').notNull(),
   expiresAt: timestamp('expires_at').notNull(),
   used: boolean('used').notNull().default(false),

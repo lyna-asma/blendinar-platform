@@ -18,11 +18,11 @@ A cash-to-digital wallet and hosted online-merchant payment platform prototype e
 
 ## Users and Roles
 
-> **Current Codebase vs. Target Blendinar Note:** Today, `src/` implements **Cohort Baseline v0** (`3` roles: `customer`, `merchant`, `admin`, phone-number OTP, shop-float cash top-ups, and 6-character payment codes). The **4-role Blendinar v1** architecture below is specified in [`_docs/plan.md`](./_docs/plan.md) and scheduled in [`_docs/tasks.md`](./_docs/tasks.md).
+> **Current Codebase vs. Target Blendinar Note:** On `next-product`, `src/` currently implements **Cohort Baseline v0 + Tasks 16–19** (email-first auth + simulated email OTP + `O-01` verified-phone backup recovery, `4` roles `customer`, `agent`, `merchant`, `admin` in `src/db/schema.js`, scoped idempotency + `MAX_SAFE_DINARS` overflow guard, and fail-fast production secret/seed hardening, while legacy shop-float cash top-ups and 6-character payment codes remain until Milestones 4–6; Cohort Baseline v0 stays untouched on `main`). The remaining **Blendinar v1** architecture and flows below are specified in [`_docs/plan.md`](./_docs/plan.md) and scheduled in [`_docs/tasks.md`](./_docs/tasks.md).
 
 - **Customer (Blendinar v1 Target):**
-  - Registers using **email** and password with a simulated 6-digit **email OTP** (`phone` is optional so tourists without Algerian SIMs can sign up).
-  - Completes an in-person **passport check** (`Proposed` at first top-up) with an authorized Blendinar employee Agent.
+  - Registers using **email** and password with a simulated 6-digit **email OTP** (`phone` is optional so tourists without Algerian SIMs can sign up, and an optionally verified phone supports `O-01` backup recovery).
+  - Completes **two-step hybrid passport verification** (`R7-C` / **`O-02 Confirmed`** workaround — Step 1: customer submits in-app simulated 2-line ICAO MRZ pre-scan storing unique SHA-256 `(issuing_country, passport_number)` with zero raw photos stored; Step 2: authorized Blendinar employee Agent performs physical passport double-check side-by-side at first cash top-up and clicks Approve/Reject without manual typing).
   - Browses the in-app **Agent & Office Directory**, hands physical DZD cash for a fixed preset amount (`[1,000; 2,000; 5,000; 10,000; 20,000]` DZD default), verifies the registered agent and pending record inside their own logged-in account (screenshots/physical badges alone are never proof), and waits for Admin hand-in confirmation (**Option B**) before funds become **Spendable**.
   - Views three strictly separated balance states (**Spendable Balance**, **Pending Top-Ups — Not yet spendable**, and **Locked for Refund**).
   - Pays external online merchants on Blendinar's Hosted Checkout with **`0 DZD` customer fee** and password confirmation.
@@ -51,22 +51,22 @@ A cash-to-digital wallet and hosted online-merchant payment platform prototype e
 
 ## Current Status: Implemented Today vs. Blendinar v1 Planned
 
-### Implemented and Verified Today (Cohort Baseline v0 in `src/`)
+### Implemented Today (`next-product`: Cohort Baseline v0 + Tasks 16–19)
 - **Express Layered Backend & Health Checks (Task 1 / `#6`):** `src/app.js`, `src/index.js`, `GET /health` & `GET /api/health`.
-- **PostgreSQL 16 + Drizzle ORM Migrations:** 6 baseline tables in `src/db/schema.js` and 4 SQL migrations in `drizzle/`.
-- **Phone Auth & Simulated OTP (Task 2 / `#7`):** `POST /api/auth/register`, `GET /api/auth/otp/:phone` (`DEMO_MODE`), `POST /api/auth/verify-otp`.
-- **JWT Auth, 3-Role RBAC & Admin Seed (Task 3 / `#8`):** `POST /api/auth/login`, `requireAuth`, `requireRole`, `src/scripts/seed-admin.js`.
+- **PostgreSQL 16 + Drizzle ORM Migrations:** 6 tables in `src/db/schema.js` and 6 forward-only SQL migrations in `drizzle/` (`0000`–`0005`).
+- **Email-First Auth, Simulated OTP & `O-01` Backup Phone Recovery (`Task 19` replacing Task 2):** `POST /api/auth/register` (email required, optional `NULL`-normalized phone, blocks `admin` & `agent` `403`), `GET /api/auth/otp/:target` (`DEMO_MODE`, `?purpose=register|verify_phone|recovery`), `POST /api/auth/verify-otp` (`0`-centime wallet initialization), `POST /api/auth/login` (email + password; legacy `phone` strictly when `email` omitted), plus verified-phone recovery (`POST /api/auth/phone/send-otp`, `POST /api/auth/verify-phone`, `POST /api/auth/recover-password/request`, `POST /api/auth/recover-password`).
+- **JWT Auth, RBAC & Hardened Admin Seed (Task 3 / `#8` + Tasks 18–19):** `requireAuth`, `requireRole` (`customer | agent | merchant | admin` in schema), `src/scripts/seed-admin.js` supporting `ADMIN_EMAIL` and/or `ADMIN_PHONE` with explicit `ADMIN_PASSWORD`.
 - **Centime Wallets & Append-Only Ledger (Task 4 / `#9`):** `GET /api/customer/balance`, `GET /api/customer/transactions`.
 - **Admin Shop Load & Shop-Float Cash Top-Up (Tasks 5–6 / `#10`–`#11`):** `POST /api/admin/shops/:merchantId/load`, `POST /api/merchant/top-up` with crash-rollback proofs.
 - **5-Minute 6-Char Payment Codes & Baseline Concurrency (Task 7 & partial Task 9 / `#12`–`#13`):** `POST /api/merchant/payment-requests`, `GET /api/customer/payment-requests/:code`, `POST /api/customer/payment-requests/:code/confirm`, idempotency replay, dual-800-DA race, and baseline balance conservation (`tests/payment-concurrency.test.js`).
 - **Docker Compose & Multi-Branch CI (partial Task 15 / `#20` + Task 17):** `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml` (`main` + `next-product`).
 - **Task 16 Scoped Idempotency & Overflow Guard (`next-product`):** Composite `(user_id, endpoint, key)` + `request_hash`, password check before replay, `pg_advisory_xact_lock`, and `MAX_SAFE_DINARS` validation (`drizzle/0004_elite_titania.sql`, `src/services/validation.js`).
 - **Task 18 Secret/Seed Hardening & Blendinar Starter Branding (`next-product`):** Fail-fast production `JWT_SECRET` validation in `getJwtSecret()` / `startServer()`, env-required `seed-admin.js` (zero hardcoded credentials in code, `docker-compose.yml`, or `.env.example`), and Blendinar simulated-money banner + essential-storage footer in `index.html` / `src/client/App.jsx`.
-- **Automated Real-PostgreSQL Tests:** **11 test files, 155 passing tests** verified on `next-product` (including `tests/otp-demo-mode.test.js` and `tests/security-hardening.test.js`; **10 test files, 137 tests** in Cohort Baseline v0 on `main`).
+- **Automated Real-PostgreSQL Tests:** **12 test files, 163 passing tests** verified on `next-product` (including `tests/otp-demo-mode.test.js`, `tests/security-hardening.test.js`, and `tests/auth-recovery.test.js`; **10 test files, 137 tests** in Cohort Baseline v0 on `main`).
 - **Frontend Scaffold:** React 19 + Vite 6 + Tailwind CSS 4 Blendinar simulated-money starter shell in `index.html` and `src/client/App.jsx`.
 
-### Planned Blendinar v1 Scope (`_docs/plan.md` & `_docs/tasks.md` Milestones 2–9; Milestone 1 `Tasks 16–18` Complete)
-- Email-first registration + simulated email OTP + optional phone (`Task 19`), two-step hybrid passport verification (`Task 20`), live `requireAuth` account suspension (`Task 21`).
+### Planned Blendinar v1 Scope (`_docs/plan.md` & `_docs/tasks.md` Tasks 20–35; Milestone 1 `Tasks 16–18` & Task 19 Implemented)
+- Two-step hybrid passport verification (`Task 20`), live `requireAuth` account suspension (`Task 21`).
 - Employee `agent` role, Fixed-Location Offices vs. Individual Agents, Cash Exposure Limits, and in-app Agent Directory & Trust Verification (`Tasks 22–23`).
 - Option B fixed-preset pending cash top-ups, Admin hand-in release, and cash shortage reconciliation (`Tasks 24–26`).
 - External merchant onboarding, manual `Verified` status, API credentials, Hosted Checkout + configurable merchant fees, and centralized limits (`Tasks 12/27, 28, 29, 8`).
@@ -99,7 +99,7 @@ Configure database, JWT, and local admin seed environment variables in `.env` (n
 - `DATABASE_URL` (`postgres://postgres:postgres@localhost:5432/wallet_db`)
 - `JWT_SECRET` (required strong random secret in `NODE_ENV=production` — server and auth reject missing/placeholder values cleanly)
 - `DEMO_MODE` (`true` for local/demo OTP inspection; off by default in code)
-- `ADMIN_PHONE` (or `ADMIN_EMAIL` once migrated in Task 19), `ADMIN_PASSWORD`, `ADMIN_NAME` — **required** explicit values read by `src/scripts/seed-admin.js` (zero hardcoded defaults)
+- `ADMIN_EMAIL` and/or `ADMIN_PHONE`, `ADMIN_PASSWORD`, `ADMIN_NAME` — **required** explicit values read by `src/scripts/seed-admin.js` (zero hardcoded defaults)
 
 ### One-Command Docker Compose
 ```bash
@@ -114,7 +114,7 @@ npm install
 npm run dev
 ```
 
-### Reviewer Walk-Through (Cohort Baseline v0 APIs Today)
+### Reviewer Walk-Through (Email-First Auth & Baseline APIs)
 ```bash
 # 1. Start the stack and verify health
 docker compose up --build -d
@@ -123,16 +123,16 @@ curl http://localhost:3000/health
 # 2. Log in as the admin account seeded from your environment configuration
 curl -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"phone":"<ADMIN_PHONE_OR_EMAIL>","password":"<ADMIN_PASSWORD>"}'
+  -d '{"email":"<ADMIN_EMAIL>","password":"<ADMIN_PASSWORD>"}'
 
-# 3. Register a merchant & verify simulated OTP (DEMO_MODE=true)
+# 3. Register a customer or merchant with email (phone optional) & verify simulated OTP (DEMO_MODE=true)
 curl -X POST http://localhost:3000/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"phone":"0550987654","name":"Shop A","password":"<USER_PASSWORD>","role":"merchant"}'
-curl http://localhost:3000/api/auth/otp/0550987654
+  -d '{"email":"shop@example.com","name":"Shop A","password":"<USER_PASSWORD>","role":"merchant"}'
+curl "http://localhost:3000/api/auth/otp/shop@example.com?purpose=register"
 curl -X POST http://localhost:3000/api/auth/verify-otp \
   -H "Content-Type: application/json" \
-  -d '{"phone":"0550987654","code":"<CODE>"}'
+  -d '{"email":"shop@example.com","code":"<CODE>"}'
 
 # 4. Inspect container logs for simulated OTP output
 docker compose logs app | grep "OTP SIMULATOR"
@@ -146,7 +146,7 @@ Run the full automated real-PostgreSQL test suite:
 ```bash
 npm test
 ```
-Executes `vitest run --no-file-parallelism` across all **11 test files (155 passing tests** on `next-product`; **10 test files, 137 tests** in Cohort Baseline v0 on `main`) in `tests/` (including `tests/otp-demo-mode.test.js` and `tests/security-hardening.test.js`).
+Executes `vitest run --no-file-parallelism` across all **12 test files (163 passing tests** on `next-product`; **10 test files, 137 tests** in Cohort Baseline v0 on `main`) in `tests/` (including `tests/otp-demo-mode.test.js`, `tests/security-hardening.test.js`, and `tests/auth-recovery.test.js`).
 
 Run an individual test file:
 ```bash
@@ -175,11 +175,11 @@ project1-dtc/
 │   ├── db/                       # PostgreSQL pool & Drizzle ORM schema (src/db/schema.js)
 │   ├── middleware/               # JWT auth and role guards (src/middleware/auth.js)
 │   ├── routes/                   # auth, customer, merchant, admin routes
-│   ├── services/                 # otp, wallet, and payment business services
+│   ├── services/                 # auth, otp, wallet, payment, and validation business services
 │   ├── scripts/                  # Idempotent admin seed script (src/scripts/seed-admin.js)
 │   └── client/                   # React 19 + Vite 6 + Tailwind CSS 4 Blendinar simulated-money shell (App.jsx)
 ├── drizzle/                      # Forward-only SQL migrations
-├── tests/                        # Real-PostgreSQL Vitest + Supertest suites (11 test files, 155 passing tests on next-product; 137 in Cohort v0 on main)
+├── tests/                        # Real-PostgreSQL Vitest + Supertest suites (12 test files, 163 passing tests on next-product; 137 in Cohort v0 on main)
 ├── .github/workflows/ci.yml      # GitHub Actions CI pipeline
 ├── AGENTS.md                     # Repo-wide AI agent rules and commands
 ├── Dockerfile                    # Multi-step container build & startup
@@ -215,13 +215,13 @@ Blendinar follows a **5-agent engineering workflow** defined in [`_docs/process.
 5. **Independent Reviewer (`_docs/team/reviewer.md`):** Audits sensitive financial, schema, auth, and architectural tasks before coding and after QA (`## REVIEW: APPROVE` / `## REVIEW: CHANGES REQUESTED`).
 
 ### Verified Progress Today
-Cohort Baseline tasks `1`–`7` plus partial `9` and `15` are verified on `main` (**10 test files, 137 passing tests**). On **`next-product`**, **Milestone 1 (`Tasks 16–18`) is Complete** — **Task 16** (scoped `(user_id, endpoint, key)` idempotency, payload hashing, auth-before-replay, `pg_advisory_xact_lock`, and `MAX_SAFE_DINARS` overflow guard), **Task 17** (`main` + `next-product` CI coverage), and **Task 18** (fail-fast production `JWT_SECRET`, env-only `seed-admin.js`, and Blendinar starter shell) — with **11 test files and 155 passing tests** (`npm test`), while remaining Blendinar v1 features (`Tasks 8, 12/27, 13, 14, 19–35`) proceed sequentially through gated milestones.
+Cohort Baseline tasks `1`–`7` plus partial `9` and `15` are verified on `main` (**10 test files, 137 passing tests**). On **`next-product`**, **Milestone 1 (`Tasks 16–18`)** and **Task 19 (`Email-First Auth & O-01 Recovery`)** are verified (**12 test files and 163 passing tests** via `npm test`) — **Task 16** (scoped `(user_id, endpoint, key)` idempotency, payload hashing, auth-before-replay, `pg_advisory_xact_lock`, and `MAX_SAFE_DINARS` overflow guard), **Task 17** (`main` + `next-product` CI coverage), **Task 18** (fail-fast production `JWT_SECRET`, env-only `seed-admin.js`, and Blendinar starter shell), and **Task 19** (email-first registration, simulated email OTP, optional `NULL`-normalized phone, `O-01` verified-phone backup recovery, and `ADMIN_EMAIL` seed support) — while remaining Blendinar v1 features (`Tasks 8, 12/27, 13, 14, 20–35`) proceed sequentially through gated milestones.
 
 ---
 
 ## Continuous Integration & Deployment Guide (Not Deployed Yet)
 
-- **CI (`.github/workflows/ci.yml`):** Runs PostgreSQL 16 migrations (`npx drizzle-kit migrate`), the full real-DB suite (`npm test` — **11 test files, 155 passing tests** on `next-product`; **137 tests** in Cohort Baseline v0 on `main`), and production build verification (`npm run build`) on pushes and pull requests to both **`main`** and **`next-product`**.
+- **CI (`.github/workflows/ci.yml`):** Runs PostgreSQL 16 migrations (`npx drizzle-kit migrate`), the full real-DB suite (`npm test` — **12 test files, 163 passing tests** on `next-product`; **10 files / 137 tests** in Cohort Baseline v0 on `main`), and production build verification (`npm run build`) on pushes and pull requests to both **`main`** and **`next-product`**.
 - **Hosting Status:** **Not deployed publicly yet.** `Dockerfile` builds the frontend, runs `npx drizzle-kit migrate && node src/scripts/seed-admin.js && node src/index.js`, and listens on `PORT` (`3000`).
 
 ### Render Deployment Environment Variables (Reference)

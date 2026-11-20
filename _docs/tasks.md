@@ -120,7 +120,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 ### Milestone 2 — Customer Identity & Account Foundation
 
 #### Task 19: Email-First Customer Registration, Simulated Email OTP & Optional Phone Backup Recovery
-- **Status:** `Ready for Grooming / Active Blendinar v1`
+- **Status:** `Completed (Blendinar v1 — Milestone 2)` *(verified on `next-product`: `12` test files, `163` passed, `npm run build` passed, `drizzle/0005_slimy_blur.sql`, `QA: PASS`, `REVIEW: APPROVE`)*
 - **Goal:** Migrate registration, simulated OTP verification, and login from phone-required to **email-required + simulated 6-digit email OTP**, keeping phone strictly **optional** (`NULL`-normalized for phone-less tourists) and enabling verified-phone backup recovery OTP (`O-01 Confirmed`).
 - **In plain words:** Lets tourists and foreigners without an Algerian SIM card sign up using just their email address and a simulated 6-digit email code (`DEMO_MODE`), while allowing customers who optionally verify a phone number to use a simulated phone recovery code if they ever lose email access.
 - **Product plan rules & requirements:** `_docs/plan.md` `R7-B`, Check `15`–`16`, `O-01` (`Confirmed`).
@@ -128,12 +128,12 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - *Happy path (Scenario 1 part 1):* Tourist Amira registers with `amira@example.com`, `"Amira"`, password, and no phone -> receives simulated 6-digit email OTP `482910` (via `sendOtp` / `GET /api/auth/otp/:email` when `DEMO_MODE=true`) -> verifies OTP -> `0 DZD` Spendable Balance initialized -> logs in with email + password (`200` + JWT). A second tourist registers with `""` (empty phone) -> normalized to `NULL`, no uniqueness conflict. Later, if Amira optionally adds and verifies her phone `0550112233` and loses email access, she can request a 6-digit simulated recovery OTP to `0550112233` to recover access / reset password.
   - *Failure:* Duplicate verified email -> `409`; wrong/expired/used email or recovery OTP -> `400`; unverified or missing phone requesting phone recovery -> `400`/`404`; invalid email format or `< 6`-char password -> `400`; `NODE_ENV=production` with `DEMO_MODE` unset -> simulated OTP endpoints return `404` and log nothing; `role: 'admin'` or `'agent'` -> `403`.
 - **Acceptance criteria:**
-  - [ ] Forward-only `drizzle/` migration adds `email` (`NOT NULL UNIQUE` normalized lowercase), makes `phone` nullable (`UNIQUE` when non-null, normalizing `""`/`undefined` to `NULL`), adds `phone_verified` boolean, and updates `otp_codes` for `email` / verified `phone` + purpose (`register` | `recovery`).
-  - [ ] `POST /api/auth/register` requires valid email + name + password (`>= 6`), does **not** require phone, rejects `role === 'admin'` (`403`), and allows re-registering an unverified email to reissue OTP.
-  - [ ] `sendOtp` in `src/services/otp.js` preserves single-function pluggable boundary and `isOtpExposed()` (`DEMO_MODE=true` or non-production only).
-  - [ ] `POST /api/auth/verify-otp` atomically marks OTP used, verifies email, and creates `0`-centime wallet.
-  - [ ] Optional verified-phone backup recovery flow (`verify-phone` + `recover-password` via simulated 6-digit OTP) works in `DEMO_MODE` and rejects unverified phones (`O-01 Confirmed`).
-  - [ ] `POST /api/auth/login` authenticates by email + password and returns JWT `{ id, email, name, role }`.
+  - [x] Forward-only `drizzle/` migration adds `email` (`NOT NULL UNIQUE` normalized lowercase), makes `phone` nullable (`UNIQUE` when non-null, normalizing `""`/`undefined` to `NULL`), adds `phone_verified` boolean, and updates `otp_codes` for `email` / verified `phone` + purpose (`register` | `verify_phone` | `recovery`).
+  - [x] `POST /api/auth/register` requires valid email + name + password (`>= 6`), does **not** require phone, rejects `role === 'admin'` (`403`) and `role === 'agent'` (`403`), and allows re-registering an unverified email to reissue OTP.
+  - [x] `sendOtp` in `src/services/otp.js` preserves single-function pluggable boundary and `isOtpExposed()` (`DEMO_MODE=true` or non-production only).
+  - [x] `POST /api/auth/verify-otp` atomically marks OTP used, verifies email, and creates `0`-centime wallet.
+  - [x] Optional verified-phone backup recovery flow (`verify-phone` + `recover-password` via simulated 6-digit OTP) works in `DEMO_MODE` and rejects unverified phones (`O-01 Confirmed`).
+  - [x] `POST /api/auth/login` authenticates by email + password and returns JWT `{ id, email, phone, name, role }`.
 - **Out of scope:** Passport KYC check (Task 20); real SMTP/SMS provider integration (`Future`); account suspension (Task 21).
 - **Dependencies:** Task 16, Task 18.
 - **Relevant existing implementation or files:** `src/db/schema.js`, `src/routes/auth.js`, `src/services/otp.js`, `tests/auth-register.test.js`, `tests/otp-demo-mode.test.js`, `tests/auth-login.test.js`.

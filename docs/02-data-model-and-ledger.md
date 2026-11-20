@@ -1,6 +1,6 @@
 # 02 — Data Model, Ledger Design & Financial Invariants
 
-## 1. Currently Implemented Database Tables (Cohort Baseline v0)
+## 1. Currently Implemented Database Tables (`next-product`: Baseline v0 + Tasks 16–19)
 
 The current schema in [`src/db/schema.js`](../src/db/schema.js) defines **6 PostgreSQL tables**:
 
@@ -11,6 +11,7 @@ The current schema in [`src/db/schema.js`](../src/db/schema.js) defines **6 Post
 ```mermaid
 erDiagram
     users ||--o| wallets : "has 1 wallet"
+    users ||--o{ otp_codes : "receives OTPs"
     users ||--o{ payment_requests : "shop creates"
     users ||--o{ idempotency_keys : "owns"
     wallets ||--o{ transactions : "money leaves (from_wallet_id)"
@@ -19,17 +20,24 @@ erDiagram
 
     users {
         serial id PK
-        text phone UK "Algerian phone format (v0)"
+        text email UK "Required unique lowercase (Task 19)"
+        text phone UK "Optional nullable Algerian phone (O-01)"
         text name
         text password_hash "bcrypt hash"
-        text role "customer | merchant | admin"
-        boolean is_verified "true after OTP check"
+        text role "customer | agent | merchant | admin"
+        boolean is_verified "Synchronized with email_verified"
+        boolean email_verified "true after register OTP check"
+        boolean phone_verified "true after verify_phone OTP (O-01)"
         timestamp created_at
     }
 
     otp_codes {
         serial id PK
-        text phone
+        integer user_id FK "Nullable owner user reference"
+        text email "Nullable email target"
+        text phone "Nullable phone target"
+        text target "Normalized email or phone target"
+        text purpose "register | verify_phone | recovery"
         text code "6-digit code"
         timestamp expires_at "Valid for 10 mins"
         boolean used "true once used"
@@ -117,14 +125,14 @@ Verified in [`tests/payment-concurrency.test.js`](../tests/payment-concurrency.t
 ## 5. Blendinar v1 Data Model Evolution & Two-Part Conservation *(Planned — Not Yet Built in `src/`)*
 
 ### Forward-Only Migrations Rule
-All Blendinar schema changes **must** be generated as new forward-only migration files via `npx drizzle-kit generate` and applied via `npx drizzle-kit migrate`. **Never edit or delete** previously committed files in [`drizzle/`](../drizzle/) (`0000_colossal_mother_askani.sql` through `0003_wakeful_agent_zero.sql`).
+All Blendinar schema changes **must** be generated as new forward-only migration files via `npx drizzle-kit generate` and applied via `npx drizzle-kit migrate`. **Never edit or delete** previously committed files in [`drizzle/`](../drizzle/) (`0000_colossal_mother_askani.sql` through `0004_elite_titania.sql`, plus `0005_slimy_blur.sql` for Task 19).
 
 ### Planned Blendinar v1 Schema Extensions (`_docs/plan.md` & `_docs/tasks.md`)
 *(Note: `O-07` and `O-08` remain **`Open`** pending Lyna's choice, and Section 5.6 awaits formal sign-off; `O-01`–`O-06`, **`O-06b`**, `O-09`, `O-10`, `O-11`, and `O-12` are resolved.)*
 
 | Table / Area | Planned Blendinar v1 Design | Resolved / Remaining Open Notes |
 | :--- | :--- | :--- |
-| **`users` & `passport_verifications`** | `email` (`NOT NULL UNIQUE` lowercase), optional nullable `phone` (`NULL`-normalized, `phone_verified` for backup recovery OTP per `O-01`), `role` (`customer \| agent \| merchant \| admin`), `status` (`active \| suspended`), `email_verified`, `passport_verified`, plus `passport_verifications` storing unique `passport_hash` (`SHA-256(issuing_country, passport_number)`), `masked_hint`, `issuing_country`, `expires_at`, `verified_by_agent_id`, `rejection_reason`, and `verification_status` (`prechecked_pending_agent \| verified \| passport_rejected \| pending_admin_review`) — **2-step hybrid MRZ pre-scan + Agent physical double-check at first top-up with zero raw passport scan photos**. | `O-01` (`Confirmed` recovery), `O-02` (`Confirmed` 2-step hybrid MRZ + Agent physical check), `O-03` (`Confirmed` Read-Only suspension). |
+| **`users` & `passport_verifications`** | `email` (`NOT NULL UNIQUE` lowercase), optional nullable `phone` (`NULL`-normalized, `phone_verified` for backup recovery OTP per `O-01`), `role` (`customer \| agent \| merchant \| admin`), `email_verified`, `phone_verified`, and `otp_codes` (`register \| verify_phone \| recovery`) are **Implemented in Task 19** (`drizzle/0005_slimy_blur.sql`); `passport_verified`, `status` (`active \| suspended`), and `passport_verifications` (`passport_hash`, `masked_hint`, `issuing_country`, `expires_at`, `verified_by_agent_id`, `rejection_reason`, `verification_status`) follow in Tasks 20–21. | `O-01` (`Confirmed` recovery — **Implemented in Task 19**), `O-02` (`Confirmed` 2-step hybrid MRZ + Agent physical check), `O-03` (`Confirmed` Read-Only suspension). |
 | **`offices` & `agent_profiles`** | Fixed-Location Offices ("Partner Points") vs. Individual Agents, verification codes, directory location/hours/contact, active status, Fixed-Office `refund_petty_float_balance` (`O-09`), and `cash_exposure_limit` (`50,000 DZD` Individual / `250,000 DZD` Fixed Office — **NOT** a prepaid float). | `O-04` (`Delegated` resolved), `O-09` (`Confirmed` Fixed-Office petty float `<= 20,000 DZD`). |
 | **`cash_topups` & `cash_hand_ins`** | Fixed-preset top-ups (`[1k, 2k, 5k, 10k, 20k]` DZD; `pending_hand_in`, `confirmed`, `shortage_hold`, `disputed`), batch hand-in tracking (`expected_amount`, `received_amount`, `shortage_amount`), informational risk flags. Short batches hold **all** linked top-ups in `shortage_hold` (`0` ambiguous releases) until Admin reconciles. | `O-04` (`Delegated`), `O-05` (`Confirmed`). |
 | **`merchant_profiles` & `merchant_subscriptions`** | `merchant_profiles`: required `website_url` (`http`/`https`), `category`, `ccp_account_details`, optional `instagram_handle`, manual `verification_status` (`unverified \| verified`), API key + hashed secret key. **`merchant_subscriptions`** (`Stream 1`): separate B2B monthly subscription (`monthly_fee_centimes` defaulting to `2,000 DZD/month`, `status` [`active \| past_due \| canceled`], `current_period_start`, `current_period_end`, `confirmed_by_admin_id`) sitting completely outside customer wallet funds (`Section 5.6`). If `past_due`, creating new Hosted Checkout sessions is blocked (`403`) while existing `merchant_payable_balance` still settles via daily CCP payouts. | **`Open O-07`** (unverified vs. verified merchant transaction caps); **`O-06b`** (`Confirmed` two-stream separation; `Delegated` resolved monthly cadence `2,000 DZD/month`). |
@@ -197,8 +205,10 @@ erDiagram
     otp_codes {
         serial id PK
         integer user_id FK
+        text email
+        text phone
         text target "Email or verified recovery phone"
-        text purpose "register | recovery"
+        text purpose "register | verify_phone | recovery"
         text code "6-digit simulated OTP"
         timestamp expires_at
         boolean used

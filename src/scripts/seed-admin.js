@@ -3,14 +3,32 @@ import bcrypt from 'bcryptjs';
 import { eq } from 'drizzle-orm';
 import { db, pool } from '../db/index.js';
 import { users, wallets } from '../db/schema.js';
+import { normalizeEmail } from '../services/auth.js';
 
 export async function seedAdmin(options = {}) {
-  const rawPhone = options.phone ?? process.env.ADMIN_PHONE;
-  const rawPassword = options.password ?? process.env.ADMIN_PASSWORD;
+  const hasExplicitEmail = options.email !== undefined;
+  const hasExplicitPhone = options.phone !== undefined;
+
+  const rawEmail = hasExplicitEmail
+    ? options.email
+    : hasExplicitPhone
+      ? undefined
+      : process.env.ADMIN_EMAIL;
+
+  const rawPhone = hasExplicitPhone
+    ? options.phone
+    : hasExplicitEmail
+      ? undefined
+      : process.env.ADMIN_PHONE;
+
+  const rawPassword =
+    options.password !== undefined ? options.password : process.env.ADMIN_PASSWORD;
+
+  const hasEmail = typeof rawEmail === 'string' && rawEmail.trim() !== '';
+  const hasPhone = typeof rawPhone === 'string' && rawPhone.trim() !== '';
 
   if (
-    typeof rawPhone !== 'string' ||
-    rawPhone.trim() === '' ||
+    (!hasEmail && !hasPhone) ||
     typeof rawPassword !== 'string' ||
     rawPassword.trim() === ''
   ) {
@@ -19,7 +37,10 @@ export async function seedAdmin(options = {}) {
     );
   }
 
-  const phone = rawPhone.trim();
+  const email = hasEmail
+    ? normalizeEmail(rawEmail)
+    : `admin-${rawPhone.trim().toLowerCase()}@blendinar.local`;
+  const phone = hasPhone ? rawPhone.trim() : null;
   const password = rawPassword;
 
   const rawName = options.name ?? process.env.ADMIN_NAME;
@@ -28,29 +49,37 @@ export async function seedAdmin(options = {}) {
       ? rawName.trim()
       : 'Platform Admin';
 
+  const lookupCondition = hasEmail ? eq(users.email, email) : eq(users.phone, phone);
+
   const [existingUser] = await db
     .select()
     .from(users)
-    .where(eq(users.phone, phone))
+    .where(lookupCondition)
     .limit(1);
 
   if (existingUser) {
-    // Ensure wallet exists for existing admin
-    const [existingWallet] = await db
-      .select()
-      .from(wallets)
-      .where(eq(wallets.userId, existingUser.id))
-      .limit(1);
-
-    if (!existingWallet) {
-      await db.insert(wallets).values({
-        userId: existingUser.id,
-        balance: 0,
-      });
+    let resolvedUser = existingUser;
+    if (!existingUser.emailVerified || !existingUser.isVerified) {
+      const [updated] = await db
+        .update(users)
+        .set({ emailVerified: true, isVerified: true })
+        .where(eq(users.id, existingUser.id))
+        .returning();
+      resolvedUser = updated;
     }
 
-    console.log(`Admin account (${phone}) already exists. Seed is idempotent.`);
-    return existingUser;
+    await db
+      .insert(wallets)
+      .values({
+        userId: resolvedUser.id,
+        balance: 0,
+      })
+      .onConflictDoNothing({ target: wallets.userId });
+
+    console.log(
+      `Admin account (${hasEmail ? resolvedUser.email : resolvedUser.phone}) already exists. Seed is idempotent.`
+    );
+    return resolvedUser;
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
@@ -58,28 +87,36 @@ export async function seedAdmin(options = {}) {
   const [newUser] = await db
     .insert(users)
     .values({
+      email,
       phone,
       name,
       passwordHash,
       role: 'admin',
       isVerified: true,
+      emailVerified: true,
+      phoneVerified: false,
     })
     .returning();
 
-  await db.insert(wallets).values({
-    userId: newUser.id,
-    balance: 0,
-  });
+  await db
+    .insert(wallets)
+    .values({
+      userId: newUser.id,
+      balance: 0,
+    })
+    .onConflictDoNothing({ target: wallets.userId });
 
-  console.log(`Admin account created successfully with phone ${phone}.`);
+  console.log(
+    `Admin account created successfully (${hasEmail ? newUser.email : newUser.phone}).`
+  );
   return newUser;
 }
 
 // Execute when invoked directly from CLI
-const isDirectRun = process.argv[1] && (
-  process.argv[1].replace(/\\/g, '/').endsWith('src/scripts/seed-admin.js') ||
-  process.argv[1].replace(/\\/g, '/').endsWith('src/scripts/seed-admin')
-);
+const isDirectRun =
+  process.argv[1] &&
+  (process.argv[1].replace(/\\/g, '/').endsWith('src/scripts/seed-admin.js') ||
+    process.argv[1].replace(/\\/g, '/').endsWith('src/scripts/seed-admin'));
 
 if (isDirectRun) {
   seedAdmin()

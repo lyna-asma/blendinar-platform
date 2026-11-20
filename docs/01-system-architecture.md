@@ -1,18 +1,18 @@
 # 01 — System Architecture & Layered Design
 
-## 1. The Big Picture: A "Layered Monolith" (Current Cohort Baseline v0)
+## 1. The Big Picture: A "Layered Monolith" (`next-product`: Baseline v0 + Tasks 16–19)
 
 This codebase is structured as a **Modular Layered Monolith**:
 * **Monolith** means the entire backend runs inside **one single Node.js program** rather than separate microservices.
 * **Layered** means code is split cleanly into **4 stacked layers**, where each layer has one responsibility.
 
-Keeping everything in one Express + PostgreSQL application lets money movements update multiple rows inside a single **ACID database transaction** (an all-or-nothing step) so digital balances never get out of sync.
+Keeping everything in one Express + PostgreSQL application lets money movements and identity verifications update multiple rows inside a single **ACID database transaction** (an all-or-nothing step) so digital balances and verification states never get out of sync.
 
 ```mermaid
 flowchart TD
     Client["Client Browser / Automated Tests"] --> ExpressApp["Web Server Entry (src/app.js)"]
 
-    subgraph HTTP_Layer ["Layer 1: Routes (src/routes/) — Currently Implemented v0"]
+    subgraph HTTP_Layer ["Layer 1: Routes (src/routes/) — Implemented"]
         AuthR["auth.js (/api/auth)"]
         CustR["customer.js (/api/customer)"]
         MerchR["merchant.js (/api/merchant)"]
@@ -21,18 +21,20 @@ flowchart TD
 
     subgraph Security_Layer ["Layer 2: Middleware (src/middleware/) — Security Guards"]
         AuthMW["requireAuth (Verifies JWT token)"]
-        RoleMW["requireRole (Checks customer, merchant, or admin)"]
+        RoleMW["requireRole (Checks customer, agent, merchant, or admin)"]
     end
 
     subgraph Domain_Layer ["Layer 3: Services (src/services/) — Business Rules & Money Math"]
-        OtpSvc["otp.js (Simulated OTP codes)"]
-        WalletSvc["wallet.js (Balances, history, admin shop load, shop top-up)"]
+        AuthSvc["auth.js (Email registration, login & O-01 phone recovery)"]
+        OtpSvc["otp.js (Simulated email & phone OTP codes)"]
+        WalletSvc["wallet.js (Balances, history, wallet init, shop load/top-up)"]
         PaySvc["payment.js (6-char payment codes & confirmation)"]
+        ValSvc["validation.js (Whole-DZD & MAX_SAFE_DINARS checks)"]
     end
 
     subgraph Data_Layer ["Layer 4: Database (src/db/) — Permanent Storage"]
         Drizzle["Drizzle ORM (Translates JS to SQL)"]
-        Schema["schema.js (6 baseline tables & CHECK constraints)"]
+        Schema["schema.js (6 tables, email-first users, multi-purpose otp_codes & CHECK constraints)"]
         PG[("PostgreSQL 16 Database")]
     end
 
@@ -41,12 +43,20 @@ flowchart TD
     ExpressApp --> MerchR
     ExpressApp --> AdminR
 
+    AuthR --> AuthSvc
+    AuthR --> OtpSvc
+    AuthR --> AuthMW
+    AuthSvc --> OtpSvc
+    AuthSvc --> WalletSvc
+    AuthSvc --> Drizzle
+
     CustR --> AuthMW --> RoleMW --> WalletSvc
     CustR --> PaySvc
     MerchR --> AuthMW --> RoleMW --> WalletSvc
     MerchR --> PaySvc
     AdminR --> AuthMW --> RoleMW --> WalletSvc
-    AuthR --> OtpSvc
+    PaySvc --> ValSvc
+    WalletSvc --> ValSvc
 
     OtpSvc --> Drizzle
     WalletSvc --> Drizzle
@@ -57,7 +67,7 @@ flowchart TD
 ### What Each Layer Does Today (`src/`)
 1. **Routes (`src/routes/`):** Receive HTTP requests, extract parameters/headers, delegate work to Services, and map errors to clean HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`).
 2. **Middleware (`src/middleware/auth.js`):** Security checkpoints checking signed **JWTs** (*JSON Web Tokens*) via `requireAuth` and role permissions via `requireRole`.
-3. **Services (`src/services/`):** Hold all business validation, integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`otp.js`, `wallet.js`, `payment.js`).
+3. **Services (`src/services/`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP (`otp.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`, `payment.js`).
 4. **Database (`src/db/`):** Uses **Drizzle ORM** (*Object-Relational Mapper*) and `pg` connection pooling (`src/db/index.js`) over PostgreSQL 16 (`src/db/schema.js`).
 
 ---
@@ -76,22 +86,26 @@ flowchart TD
 
 ---
 
-## 3. Currently Implemented API Endpoints (Cohort Baseline v0)
+## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–19)
 
 | URL | Method | Access Today | Current Behavior |
 | :--- | :--- | :--- | :--- |
 | `/health`, `/api/health` | `GET` | Public | Returns `{"status":"ok"}`. |
-| `/api/auth/register` | `POST` | Public | Registers `customer` or `merchant` by phone + password (blocks `admin`), sends simulated OTP. |
-| `/api/auth/otp/:phone` | `GET` | Public (Dev/`DEMO_MODE`) | Reads latest simulated OTP; returns `404` in production unless `DEMO_MODE=true`. |
-| `/api/auth/verify-otp` | `POST` | Public | Verifies 6-digit phone OTP and initializes a `0`-centime wallet. |
-| `/api/auth/login` | `POST` | Public | Checks phone + password (`bcrypt`), ensures `is_verified`, returns 24h JWT. |
+| `/api/auth/register` | `POST` | Public | Registers `customer` or `merchant` by email + name + password (`phone` optional, `NULL`-normalized; blocks `admin` and `agent` with `403`), sends simulated email `'register'` OTP. |
+| `/api/auth/otp/:target` | `GET` | Public (Dev/`DEMO_MODE`) | Reads latest simulated OTP by email or phone (optional `?purpose=register\|verify_phone\|recovery`); returns `404` in production unless `DEMO_MODE=true`. |
+| `/api/auth/verify-otp` | `POST` | Public | Atomically verifies 6-digit `'register'` OTP (`SELECT ... FOR UPDATE`), marks `email_verified` + `is_verified`, and initializes a `0`-centime wallet. |
+| `/api/auth/login` | `POST` | Public | Authenticates by normalized email + password (`bcrypt`; legacy `phone` supported strictly when `email` omitted), ensures verified, returns 24h JWT `{ id, email, phone, name, role }`. |
+| `/api/auth/phone/send-otp` | `POST` | Authenticated (`requireAuth`) | Sends simulated `'verify_phone'` OTP to attach/verify an optional backup phone (`O-01 Confirmed`). |
+| `/api/auth/verify-phone` | `POST` | Authenticated (`requireAuth`) | Atomically verifies optional backup phone using `'verify_phone'` OTP bound to `(userId, target)`. |
+| `/api/auth/recover-password/request` | `POST` | Public | Sends simulated `'recovery'` OTP to a verified backup phone (`phone_verified && email_verified`). |
+| `/api/auth/recover-password` | `POST` | Public | Atomically resets password using verified-phone `'recovery'` OTP without modifying wallets or ledger rows. |
 | `/api/customer/balance` | `GET` | `customer` | Returns `{ balanceDinars, balanceCentimes }`. |
 | `/api/customer/transactions` | `GET` | `customer` | Returns customer's chronological ledger history. |
 | `/api/customer/payment-requests/:code` | `GET` | `customer` | Previews shop name and amount for an active 5-min code. |
-| `/api/customer/payment-requests/:code/confirm` | `POST` | `customer` | Password-confirms payment with idempotency key support. |
+| `/api/customer/payment-requests/:code/confirm` | `POST` | `customer` | Password-confirms payment with scoped `(user_id, endpoint, key)` idempotency + `request_hash` (Task 16). |
 | `/api/merchant/payment-requests` | `POST` | `merchant` | Creates a 6-character single-use 5-minute payment code. |
-| `/api/merchant/top-up` | `POST` | `merchant` | Credits customer wallet from shop balance (Cohort v0 shop-float model). |
-| `/api/admin/shops/:merchantId/load` | `POST` | `admin` | Loads new simulated funds into a shop wallet. |
+| `/api/merchant/top-up` | `POST` | `merchant` | Credits customer wallet from shop balance (Cohort v0 shop-float model; replaced in M4). |
+| `/api/admin/shops/:merchantId/load` | `POST` | `admin` | Loads new simulated funds into a shop wallet (Cohort v0; replaced in M4). |
 
 ---
 
@@ -101,9 +115,9 @@ Services attach `.statusCode` (`400`, `401`, `403`, `404`, etc.) to domain error
 
 ---
 
-## 5. Blendinar v1 Target Architecture Evolution *(Planned — Not Yet Built in `src/`)*
+## 5. Blendinar v1 Target Architecture Evolution *(Tasks 16–19 Implemented; Tasks 20–35 Planned)*
 
-As [`_docs/tasks.md`](../_docs/tasks.md) Milestones 1–9 are implemented on the `next-product` branch, the layered monolith expands cleanly while keeping the same 4-layer separation:
+As [`_docs/tasks.md`](../_docs/tasks.md) Milestones 1–9 are implemented on the `next-product` branch (`Tasks 16–19` implemented; `Tasks 20–35` remaining), the layered monolith expands cleanly while keeping the same 4-layer separation:
 
 ### Key Architectural Additions in Blendinar v1
 1. **4-Role & Live-Status Middleware (`src/middleware/`):**

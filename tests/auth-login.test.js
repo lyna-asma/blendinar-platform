@@ -1,14 +1,39 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { app } from '../src/app.js';
 import { db, pool } from '../src/db/index.js';
-import { users, wallets, otpCodes } from '../src/db/schema.js';
+import {
+  users,
+  wallets,
+  otpCodes,
+  transactions,
+  paymentRequests,
+  idempotencyKeys,
+} from '../src/db/schema.js';
 import { getJwtSecret } from '../src/middleware/auth.js';
+import { seedAdmin } from '../src/scripts/seed-admin.js';
 
-describe('Login & Token Authentication (Issue #8)', () => {
+describe('Task 19: Email-First Login, JWT Claims & Email Admin Seed', () => {
+  const originalEnv = {
+    ADMIN_EMAIL: process.env.ADMIN_EMAIL,
+    ADMIN_PHONE: process.env.ADMIN_PHONE,
+    ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
+    ADMIN_NAME: process.env.ADMIN_NAME,
+  };
+
+  const restoreEnv = () => {
+    for (const [key, val] of Object.entries(originalEnv)) {
+      if (val === undefined) delete process.env[key];
+      else process.env[key] = val;
+    }
+  };
+
   const cleanDb = async () => {
+    await db.delete(idempotencyKeys);
+    await db.delete(paymentRequests);
+    await db.delete(transactions);
     await db.delete(wallets);
     await db.delete(otpCodes);
     await db.delete(users);
@@ -22,157 +47,208 @@ describe('Login & Token Authentication (Issue #8)', () => {
     await cleanDb();
   });
 
+  afterEach(() => {
+    restoreEnv();
+  });
+
   afterAll(async () => {
+    restoreEnv();
     await cleanDb();
     await pool.end();
   });
 
   describe('POST /api/auth/login', () => {
-    it('returns 200 with token and user info for valid verified credentials', async () => {
+    it('returns 200 with token and user info (including email, phone: null) for valid verified email credentials', async () => {
       const password = 'Password123!';
       const passwordHash = await bcrypt.hash(password, 10);
       const [user] = await db
         .insert(users)
         .values({
-          phone: '0551234567',
-          name: 'Verified User',
+          email: 'amira@example.com',
+          phone: null,
+          name: 'Amira Tourist',
           passwordHash,
           role: 'customer',
           isVerified: true,
+          emailVerified: true,
+          phoneVerified: false,
         })
         .returning();
 
       const res = await request(app)
         .post('/api/auth/login')
-        .send({ phone: '0551234567', password });
+        .send({ email: '  AMIRA@Example.COM ', password });
 
       expect(res.status).toBe(200);
       expect(res.body).toHaveProperty('token');
       expect(typeof res.body.token).toBe('string');
       expect(res.body.user).toEqual({
         id: user.id,
-        phone: '0551234567',
-        name: 'Verified User',
+        email: 'amira@example.com',
+        phone: null,
+        name: 'Amira Tourist',
         role: 'customer',
       });
-
-      // Sensitive fields must be omitted
       expect(res.body.user).not.toHaveProperty('passwordHash');
       expect(res.body.user).not.toHaveProperty('password');
 
-      // Verify token decoded
       const decoded = jwt.verify(res.body.token, getJwtSecret());
       expect(decoded.id).toBe(user.id);
-      expect(decoded.phone).toBe('0551234567');
+      expect(decoded.email).toBe('amira@example.com');
+      expect(decoded.phone).toBeNull();
+      expect(decoded.name).toBe('Amira Tourist');
       expect(decoded.role).toBe('customer');
       expect(decoded.exp).toBeDefined();
     });
 
-    it('returns 400 when phone or password is missing or empty', async () => {
-      const resMissingPass = await request(app)
-        .post('/api/auth/login')
-        .send({ phone: '0551234567' });
-      expect(resMissingPass.status).toBe(400);
-      expect(resMissingPass.body).toEqual({ error: 'Phone and password are required' });
-
-      const resMissingPhone = await request(app)
-        .post('/api/auth/login')
-        .send({ password: 'Password123!' });
-      expect(resMissingPhone.status).toBe(400);
-      expect(resMissingPhone.body).toEqual({ error: 'Phone and password are required' });
-
-      const resEmptyPhone = await request(app)
-        .post('/api/auth/login')
-        .send({ phone: '   ', password: 'Password123!' });
-      expect(resEmptyPhone.status).toBe(400);
-      expect(resEmptyPhone.body).toEqual({ error: 'Phone and password are required' });
-    });
-
-    it('returns 401 with generic message for non-existent phone number', async () => {
-      const res = await request(app)
-        .post('/api/auth/login')
-        .send({ phone: '0559999999', password: 'AnyPassword123!' });
-
-      expect(res.status).toBe(401);
-      expect(res.body).toEqual({ error: 'Invalid phone or password' });
-    });
-
-    it('returns 401 with identical generic message for incorrect password', async () => {
-      const passwordHash = await bcrypt.hash('CorrectPassword123!', 10);
+    it('returns 400 when email is missing/blank/non-string or password is missing/empty, and does NOT fall back to phone when email is supplied', async () => {
+      const passwordHash = await bcrypt.hash('Password123!', 10);
       await db.insert(users).values({
-        phone: '0551112233',
+        email: 'existing@example.com',
+        phone: '0551234567',
         name: 'Existing User',
         passwordHash,
         role: 'customer',
         isVerified: true,
+        emailVerified: true,
+      });
+
+      const r1 = await request(app).post('/api/auth/login').send({ email: 'existing@example.com' });
+      const r2 = await request(app).post('/api/auth/login').send({ password: 'Password123!' });
+      const r3 = await request(app).post('/api/auth/login').send({ email: '   ', password: 'Password123!' });
+      const r4 = await request(app).post('/api/auth/login').send({ email: 123, password: 'Password123!' });
+      const r5 = await request(app)
+        .post('/api/auth/login')
+        .send({ email: '', phone: '0551234567', password: 'Password123!' });
+
+      expect([r1.status, r2.status, r3.status, r4.status, r5.status]).toEqual([
+        400, 400, 400, 400, 400,
+      ]);
+
+      // Supplied wrong email must NOT fall back to matching phone
+      const noFallback = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'wrong@example.com', phone: '0551234567', password: 'Password123!' });
+      expect(noFallback.status).toBe(401);
+    });
+
+    it('preserves legacy phone login strictly when email === undefined', async () => {
+      const password = 'Password123!';
+      const passwordHash = await bcrypt.hash(password, 10);
+      await db.insert(users).values({
+        email: 'legacy@blendinar.local',
+        phone: '0551234567',
+        name: 'Legacy User',
+        passwordHash,
+        role: 'customer',
+        isVerified: true,
+        emailVerified: true,
       });
 
       const res = await request(app)
         .post('/api/auth/login')
-        .send({ phone: '0551112233', password: 'WrongPassword!' });
-
-      expect(res.status).toBe(401);
-      expect(res.body).toEqual({ error: 'Invalid phone or password' });
+        .send({ phone: '0551234567', password });
+      expect(res.status).toBe(200);
+      expect(res.body.user.email).toBe('legacy@blendinar.local');
+      expect(res.body.user.phone).toBe('0551234567');
     });
 
-    it('returns 403 Forbidden when account is not verified', async () => {
+    it('returns 401 with identical generic message for unknown email and wrong password', async () => {
+      const passwordHash = await bcrypt.hash('CorrectPassword123!', 10);
+      await db.insert(users).values({
+        email: 'user@example.com',
+        name: 'Existing User',
+        passwordHash,
+        role: 'customer',
+        isVerified: true,
+        emailVerified: true,
+      });
+
+      const unknownRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'nobody@example.com', password: 'AnyPassword123!' });
+      const wrongPassRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'user@example.com', password: 'WrongPassword!' });
+
+      expect(unknownRes.status).toBe(401);
+      expect(wrongPassRes.status).toBe(401);
+      expect(unknownRes.body).toEqual(wrongPassRes.body);
+    });
+
+    it('returns 403 Forbidden when emailVerified or isVerified is false', async () => {
       const password = 'Password123!';
       const passwordHash = await bcrypt.hash(password, 10);
       await db.insert(users).values({
-        phone: '0554445566',
+        email: 'unverified@example.com',
         name: 'Unverified User',
         passwordHash,
         role: 'customer',
         isVerified: false,
+        emailVerified: false,
       });
 
       const res = await request(app)
         .post('/api/auth/login')
-        .send({ phone: '0554445566', password });
+        .send({ email: 'unverified@example.com', password });
 
       expect(res.status).toBe(403);
-      expect(res.body).toEqual({
-        error: 'Account is not verified. Please verify your phone number.',
-      });
+      expect(res.body.error).toMatch(/not verified/i);
     });
 
-    it('allows merchant and admin accounts to log in successfully', async () => {
+    it('allows verified merchant, agent, and admin accounts to log in via email', async () => {
       const password = 'Password123!';
       const passwordHash = await bcrypt.hash(password, 10);
 
-      await db.insert(users).values({
-        phone: '0557778899',
-        name: 'Merchant Store',
-        passwordHash,
-        role: 'merchant',
-        isVerified: true,
+      for (const role of ['merchant', 'agent', 'admin']) {
+        const email = `${role}@example.com`;
+        await db.insert(users).values({
+          email,
+          name: `${role} Account`,
+          passwordHash,
+          role,
+          isVerified: true,
+          emailVerified: true,
+        });
+
+        const res = await request(app).post('/api/auth/login').send({ email, password });
+        expect(res.status).toBe(200);
+        expect(res.body.user.role).toBe(role);
+        expect(res.body.user.email).toBe(email);
+        const decoded = jwt.verify(res.body.token, getJwtSecret());
+        expect(decoded.role).toBe(role);
+        expect(decoded.email).toBe(email);
+      }
+    });
+
+    it('supports email-first seedAdmin() idempotently and allows admin login without phone', async () => {
+      process.env.ADMIN_EMAIL = '  Admin.Ops@Blendinar.Local ';
+      delete process.env.ADMIN_PHONE;
+      process.env.ADMIN_PASSWORD = 'StrongAdminPassword!123';
+      process.env.ADMIN_NAME = 'Ops Admin';
+
+      const first = await seedAdmin();
+      expect(first.email).toBe('admin.ops@blendinar.local');
+      expect(first.phone).toBeNull();
+      expect(first.role).toBe('admin');
+      expect(first.emailVerified).toBe(true);
+      expect(first.isVerified).toBe(true);
+      expect(first.phoneVerified).toBe(false);
+
+      const second = await seedAdmin();
+      expect(second.id).toBe(first.id);
+
+      const loginRes = await request(app).post('/api/auth/login').send({
+        email: 'admin.ops@blendinar.local',
+        password: 'StrongAdminPassword!123',
       });
-
-      const resMerchant = await request(app)
-        .post('/api/auth/login')
-        .send({ phone: '0557778899', password });
-
-      expect(resMerchant.status).toBe(200);
-      expect(resMerchant.body.user.role).toBe('merchant');
-      const merchantDecoded = jwt.verify(resMerchant.body.token, getJwtSecret());
-      expect(merchantDecoded.role).toBe('merchant');
-
-      await db.insert(users).values({
-        phone: '0558889900',
-        name: 'Admin Account',
-        passwordHash,
+      expect(loginRes.status).toBe(200);
+      expect(loginRes.body.user).toMatchObject({
+        id: first.id,
+        email: 'admin.ops@blendinar.local',
+        phone: null,
         role: 'admin',
-        isVerified: true,
       });
-
-      const resAdmin = await request(app)
-        .post('/api/auth/login')
-        .send({ phone: '0558889900', password });
-
-      expect(resAdmin.status).toBe(200);
-      expect(resAdmin.body.user.role).toBe('admin');
-      const adminDecoded = jwt.verify(resAdmin.body.token, getJwtSecret());
-      expect(adminDecoded.role).toBe('admin');
     });
   });
 });

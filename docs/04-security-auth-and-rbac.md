@@ -1,58 +1,69 @@
 # 04 — Security, Authentication, Simulated OTP & RBAC
 
-This guide explains how the platform verifies **who you are** (**Authentication**) and **what you are allowed to do** (**Authorization / RBAC**), covering both what runs in Cohort Baseline v0 today and the planned Blendinar v1 security architecture.
+This guide explains how the platform verifies **who you are** (**Authentication**) and **what you are allowed to do** (**Authorization / RBAC**), covering what runs in `src/` on `next-product` (`Tasks 16–19` implemented) and the remaining planned Blendinar v1 security architecture.
 
 ---
 
-## 1. Current Baseline Sign-Up, Verification & Login (Cohort v0 in `src/`)
+## 1. Current Sign-Up, Email OTP Verification, Login & Backup Recovery (`Task 19` Implemented)
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Customer or Shop
-    participant Auth as /api/auth
+    actor User as Tourist Customer or Merchant
+    participant Auth as /api/auth (auth.js)
     participant OTP as otp.js Simulated OTP
     participant DB as PostgreSQL
 
-    User->>Auth: POST /register phone, name, password, role
-    Auth->>Auth: Validate phone and password >= 6, block role admin
+    User->>Auth: POST /register (email, name, password, role, optional phone)
+    Auth->>Auth: Block admin & agent (403), normalize email lowercase & blank phone to NULL
     Auth->>Auth: Hash password with bcrypt cost 10
-    Auth->>DB: Save user is_verified = false
-    Auth->>OTP: createOtp for phone
-    OTP->>DB: Save 6-digit code 10-min expiry
-    OTP->>OTP: Log code if isOtpExposed
-    Auth-->>User: 201 Created
+    Auth->>DB: Save user (email_verified = false, phone_verified = false)
+    Auth->>OTP: createOtp(userId, email, target, purpose = register)
+    OTP->>DB: Save 6-digit code (10-min expiry)
+    OTP->>OTP: Log [OTP SIMULATOR] only if isOtpExposed()
+    Auth-->>User: 201 Created (or 200 if unverified re-register)
 
     opt Dev, Test, or DEMO_MODE=true
-        User->>Auth: GET /api/auth/otp/:phone
+        User->>Auth: GET /api/auth/otp/:target?purpose=register
         Auth-->>User: Returns 6-digit code
     end
 
-    User->>Auth: POST /verify-otp phone, code
-    Auth->>DB: Mark code used, verify user, initialize 0 DA wallet
+    User->>Auth: POST /verify-otp (email, code)
+    Auth->>DB: FOR UPDATE lock user + register OTP -> verify & mark used, ensure 0 DA wallet
     Auth-->>User: 200 Verified
 
-    User->>Auth: POST /login phone, password
-    Auth->>DB: Find user and verify bcrypt hash + is_verified
-    Auth->>Auth: Sign 24h JWT
+    User->>Auth: POST /login (email, password)
+    Auth->>DB: Find user by email (or legacy phone if email omitted), verify bcrypt & email_verified
+    Auth->>Auth: Sign 24h JWT { id, email, phone, name, role }
     Auth-->>User: 200 token and user
+
+    opt Optional Verified-Phone Backup Recovery (O-01 Confirmed)
+        User->>Auth: POST /phone/send-otp (JWT + phone)
+        Auth->>OTP: createOtp(userId, phone, target, purpose = verify_phone)
+        User->>Auth: POST /verify-phone (JWT + phone, code)
+        Auth->>DB: FOR UPDATE lock user + verify_phone OTP (userId & target) -> phone_verified = true
+        User->>Auth: POST /recover-password/request (phone)
+        Auth->>OTP: createOtp(userId, phone, target, purpose = recovery)
+        User->>Auth: POST /recover-password (phone, code, newPassword)
+        Auth->>DB: FOR UPDATE lock user + recovery OTP -> update password_hash (wallets untouched)
+    end
 ```
 
 ---
 
 ## 2. Simulated OTP & `DEMO_MODE` Safety Switch (Implemented Today)
 
-An **OTP** (*One-Time Password*) is a 6-digit verification code. Sending real SMS or emails costs money, leaks PII in public tests, and breaks deterministic automated tests.
+An **OTP** (*One-Time Password*) is a 6-digit verification code. Sending real emails or SMS costs money, leaks PII in public tests, and breaks deterministic automated tests.
 
 In [`src/services/otp.js`](../src/services/otp.js):
-* **Single Replaceable Function (`sendOtp`):** All OTP dispatch runs behind one function so a real provider can replace it cleanly later.
+* **Single Replaceable Function (`sendOtp`):** All email (`register`) and optional phone (`verify_phone`, `recovery`) OTP dispatch runs behind one function so real providers can replace it cleanly later.
 * **Exposure Guard (`isOtpExposed`):**
   ```javascript
   export const isOtpExposed = () =>
     process.env.NODE_ENV !== 'production' || process.env.DEMO_MODE === 'true';
   ```
-  * In local development, Vitest runs, or `DEMO_MODE=true`, codes are printed to server logs and readable via `GET /api/auth/otp/:phone` (verified by [`tests/otp-demo-mode.test.js`](../tests/otp-demo-mode.test.js)).
-  * In production without `DEMO_MODE=true`, `GET /api/auth/otp/:phone` returns `404 Not found` and logs nothing.
+  * In local development, Vitest runs, or `DEMO_MODE=true`, `[OTP SIMULATOR]` codes are printed to server logs and readable via `GET /api/auth/otp/:target` (with optional `?purpose=register|verify_phone|recovery`, verified by [`tests/otp-demo-mode.test.js`](../tests/otp-demo-mode.test.js)).
+  * In production without `DEMO_MODE=true`, `GET /api/auth/otp/:target` returns `404 Not found` and logs nothing for both email and phone/recovery OTPs.
 
 ---
 
@@ -65,23 +76,23 @@ In [`src/services/otp.js`](../src/services/otp.js):
 
 ---
 
-## 4. Permissions & Role Checks (Cohort Baseline v0 + Task 18)
+## 4. Permissions & Role Checks (Implemented Today + Tasks 18–19)
 
 **RBAC** (*Role-Based Access Control*) restricts routes by user role in [`src/middleware/auth.js`](../src/middleware/auth.js):
 1. **`requireAuth`**: Validates `Authorization: Bearer <token>`, returning `401` if missing, malformed, tampered, or expired (after loading `getJwtSecret()`).
-2. **`requireRole(...roles)`**: Checks `req.user.role` against allowed roles (`customer`, `merchant`, `admin` in Cohort v0), returning `403` on mismatch.
+2. **`requireRole(...roles)`**: Checks `req.user.role` against allowed roles (`customer`, `agent`, `merchant`, `admin` in `schema.js` from Task 19; active routes guard `customer`, `merchant`, `admin` today while `agent` endpoints follow in Milestone 3), returning `403` on mismatch.
 3. **`requireSelfOrAdmin`**: Defined in `src/middleware/auth.js` as a reusable guard for parameterized `:userId` routes (currently routes read `req.user.id` directly from the verified JWT rather than trusting client-supplied IDs).
-4. **No Self-Registered Admins & Hardened Admin Seeding (`Task 18`):** `POST /api/auth/register` rejects `role: 'admin'` with `403`. Admins are created solely by [`src/scripts/seed-admin.js`](../src/scripts/seed-admin.js), which fails loudly unless explicit non-empty `ADMIN_PHONE` and `ADMIN_PASSWORD` values are supplied (zero hardcoded fallbacks).
+4. **No Self-Registered Admins/Agents & Hardened Admin Seeding (`Tasks 18–19`):** `POST /api/auth/register` rejects `role: 'admin'` and `role: 'agent'` with `403`. Admins are created solely by [`src/scripts/seed-admin.js`](../src/scripts/seed-admin.js), which supports `ADMIN_EMAIL` and/or `ADMIN_PHONE` with explicit non-empty `ADMIN_PASSWORD` (zero hardcoded fallbacks).
 5. **Production Fault-Injection Lock-Off:** `_testFailureAfterBalanceUpdate` is forced `false` whenever `NODE_ENV === 'production'`.
 
 ---
 
-## 5. Blendinar v1 Security, Authentication & Trust Model *(Planned in `_docs/plan.md` & `_docs/tasks.md`)*
+## 5. Blendinar v1 Security, Authentication & Trust Model *(Task 19 Implemented; Tasks 20–28 Planned)*
 
-### 5.1 Email-Required Registration + Simulated Email OTP; Optional Phone Backup Recovery (`R7-B`, `O-01 Confirmed`, Task 19)
+### 5.1 Email-Required Registration + Simulated Email OTP; Optional Phone Backup Recovery (`R7-B`, `O-01 Confirmed`, **Implemented in Task 19**)
 - Tourists and foreigners without an Algerian SIM card register and verify using **email + password** alone (**Confirmed**).
-- **Phone is strictly optional:** Empty phone inputs normalize to `NULL` so multiple phone-less tourists never trigger unique-constraint conflicts. Email is used for account access and communication (Blendinar makes no claim that email is inherently more secure than SMS).
-- **Backup Account Recovery (`O-01 Confirmed`):** If a customer optionally adds and verifies a phone number, they can request a 6-digit simulated recovery OTP to that phone (via `sendOtp` in `DEMO_MODE`) to recover account access or reset their password if they lose email access.
+- **Phone is strictly optional:** Empty phone inputs (`undefined`, `null`, `""`, whitespace) normalize to `NULL` so multiple phone-less tourists never trigger unique-constraint conflicts. Email is used for account access and communication (Blendinar makes no claim that email is inherently more secure than SMS).
+- **Backup Account Recovery (`O-01 Confirmed`):** Customers who optionally add and verify a phone number (`POST /api/auth/phone/send-otp`, `POST /api/auth/verify-phone`) can request a 6-digit simulated recovery OTP (`POST /api/auth/recover-password/request`) and reset their password (`POST /api/auth/recover-password`) without touching wallets or ledger rows.
 
 ### 5.2 4-Stage Two-Step Hybrid Passport-Only Verification (`R7-C`, `O-02 Confirmed`, Task 20)
 Blendinar v1 accepts **passports only** (real third-party camera OCR APIs and national IDs are **Future**, and real-world legal sufficiency remains **Unverified**). Security and privacy boundaries separate 4 distinct stages while keeping physical verification genuine without turning employee Agents into manual KYC data-entry guards:
