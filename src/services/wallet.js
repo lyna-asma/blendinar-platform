@@ -362,6 +362,12 @@ export async function merchantTopUp({
       throw err;
     }
 
+    if (merchantUser.status === 'suspended') {
+      const err = new Error('Account suspended');
+      err.statusCode = 403;
+      throw err;
+    }
+
     // 2. Reject self top-up (merchant's own phone)
     if (merchantUser.phone === trimmedCustomerPhone) {
       const err = new Error('Cannot top up your own shop');
@@ -398,6 +404,12 @@ export async function merchantTopUp({
     if (customerUser.role !== 'customer') {
       const err = new Error('Target user is not a customer');
       err.statusCode = 400;
+      throw err;
+    }
+
+    if (customerUser.status === 'suspended') {
+      const err = new Error('Account suspended');
+      err.statusCode = 403;
       throw err;
     }
 

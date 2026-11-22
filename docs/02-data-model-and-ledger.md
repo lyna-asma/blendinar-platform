@@ -1,8 +1,8 @@
 # 02 — Data Model, Ledger Design & Financial Invariants
 
-## 1. Currently Implemented Database Tables (`next-product`: Baseline v0 + Tasks 16–20)
+## 1. Currently Implemented Database Tables (`next-product`: Baseline v0 + Tasks 16–21)
 
-The current schema in [`src/db/schema.js`](../src/db/schema.js) defines **7 PostgreSQL tables**:
+The current schema in [`src/db/schema.js`](../src/db/schema.js) defines **8 PostgreSQL tables**:
 
 * **PK (Primary Key):** Unique ID number identifying each row.
 * **FK (Foreign Key):** Column pointing to a parent row in another table.
@@ -13,6 +13,9 @@ erDiagram
     users ||--o| wallets : "has 1 wallet"
     users ||--o| passport_verifications : "2-step passport KYC (user_id)"
     users ||--o{ passport_verifications : "reviews as agent or admin (verified_by_agent_id)"
+    users ||--o{ account_status_audits : "target user (target_user_id)"
+    users ||--o{ account_status_audits : "acting admin (admin_user_id)"
+    users ||--o| users : "suspended by admin (suspended_by)"
     users ||--o{ otp_codes : "receives OTPs"
     users ||--o{ payment_requests : "shop creates"
     users ||--o{ idempotency_keys : "owns"
@@ -32,6 +35,21 @@ erDiagram
         boolean phone_verified "true after verify_phone OTP (O-01)"
         boolean passport_verified "true only after Step 2 Approve (Task 20)"
         text kyc_status "unverified_passport | prechecked_pending_agent | verified | passport_rejected | pending_admin_review"
+        text status "active | suspended (default active, Task 21)"
+        timestamp suspended_at "Nullable timestamp (Task 21)"
+        text suspended_reason "Nullable reason (Task 21)"
+        integer suspended_by FK "Nullable ON DELETE SET NULL -> users.id"
+        timestamp created_at
+    }
+
+    account_status_audits {
+        serial id PK
+        integer target_user_id FK "ON DELETE CASCADE -> users.id (Task 21)"
+        integer admin_user_id FK "ON DELETE CASCADE -> users.id (Task 21)"
+        text previous_status "active | suspended"
+        text new_status "active | suspended"
+        text reason "Required on suspend; defaulted on blank reactivate"
+        boolean in_flight_held_for_review "true on suspend, false on reactivate"
         timestamp created_at
     }
 
@@ -142,17 +160,17 @@ Verified in [`tests/payment-concurrency.test.js`](../tests/payment-concurrency.t
 
 ---
 
-## 5. Blendinar v1 Data Model Evolution & Two-Part Conservation *(Planned — Not Yet Built in `src/`)*
+## 5. Blendinar v1 Data Model Evolution & Two-Part Conservation *(Tasks 19–21 Implemented; Remaining Planned)*
 
 ### Forward-Only Migrations Rule
-All Blendinar schema changes **must** be generated as new forward-only migration files via `npx drizzle-kit generate` and applied via `npx drizzle-kit migrate`. **Never edit or delete** previously committed files in [`drizzle/`](../drizzle/) (`0000_colossal_mother_askani.sql` through `0004_elite_titania.sql`, `0005_slimy_blur.sql` for Task 19, and `0006_giant_golden_guardian.sql` for Task 20).
+All Blendinar schema changes **must** be generated as new forward-only migration files via `npx drizzle-kit generate` and applied via `npx drizzle-kit migrate`. **Never edit or delete** previously committed files in [`drizzle/`](../drizzle/) (`0000_colossal_mother_askani.sql` through `0004_elite_titania.sql`, `0005_slimy_blur.sql` for Task 19, `0006_giant_golden_guardian.sql` for Task 20, and `0007_foamy_baron_strucker.sql` for Task 21).
 
 ### Planned Blendinar v1 Schema Extensions (`_docs/plan.md` & `_docs/tasks.md`)
 *(Note: `O-07` and `O-08` remain **`Open`** pending Lyna's choice, and Section 5.6 awaits formal sign-off; `O-01`–`O-06`, **`O-06b`**, `O-09`, `O-10`, `O-11`, and `O-12` are resolved.)*
 
 | Table / Area | Planned Blendinar v1 Design | Resolved / Remaining Open Notes |
 | :--- | :--- | :--- |
-| **`users` & `passport_verifications`** | `email` (`NOT NULL UNIQUE` lowercase), optional nullable `phone` (`NULL`-normalized, `phone_verified` for backup recovery OTP per `O-01`), `role` (`customer \| agent \| merchant \| admin`), `email_verified`, `phone_verified`, and `otp_codes` (`register \| verify_phone \| recovery`) are **Implemented in Task 19** (`drizzle/0005_slimy_blur.sql`); `passport_verified`, `kyc_status`, and `passport_verifications` (`passport_hash`, `masked_hint`, `issuing_country`, `expires_at`, `verification_status`, `anomaly_reason`, `verified_by_agent_id`, `verified_at`, `rejection_reason` — zero raw photos/MRZ/plaintext passport numbers) are **Implemented in Task 20** (`drizzle/0006_giant_golden_guardian.sql`); `users.status` (`active \| suspended`) follows in Task 21. | `O-01` (`Confirmed` recovery — **Implemented in Task 19**), `O-02` (`Confirmed` 2-step hybrid MRZ + Agent physical check — **Implemented in Task 20**), `O-03` (`Confirmed` Read-Only suspension — Task 21). |
+| **`users`, `account_status_audits` & `passport_verifications`** | `email` (`NOT NULL UNIQUE` lowercase), optional nullable `phone` (`NULL`-normalized, `phone_verified` for backup recovery OTP per `O-01`), `role` (`customer \| agent \| merchant \| admin`), `email_verified`, `phone_verified`, and `otp_codes` (`register \| verify_phone \| recovery`) are **Implemented in Task 19** (`drizzle/0005_slimy_blur.sql`); `passport_verified`, `kyc_status`, and `passport_verifications` (`passport_hash`, `masked_hint`, `issuing_country`, `expires_at`, `verification_status`, `anomaly_reason`, `verified_by_agent_id`, `verified_at`, `rejection_reason` — zero raw photos/MRZ/plaintext passport numbers) are **Implemented in Task 20** (`drizzle/0006_giant_golden_guardian.sql`); `users.status` (`active \| suspended`), `suspended_at`, `suspended_reason`, `suspended_by`, and `account_status_audits` (`target_user_id`, `admin_user_id`, `previous_status`, `new_status`, `reason`, `in_flight_held_for_review`, `created_at`) are **Implemented in Task 21** (`drizzle/0007_foamy_baron_strucker.sql`). | `O-01` (`Confirmed` recovery — **Implemented in Task 19**), `O-02` (`Confirmed` 2-step hybrid MRZ + Agent physical check — **Implemented in Task 20**), `O-03` (`Confirmed` Read-Only suspension — **Implemented in Task 21**). |
 | **`offices` & `agent_profiles`** | Fixed-Location Offices ("Partner Points") vs. Individual Agents, verification codes, directory location/hours/contact, active status, Fixed-Office `refund_petty_float_balance` (`O-09`), and `cash_exposure_limit` (`50,000 DZD` Individual / `250,000 DZD` Fixed Office — **NOT** a prepaid float). | `O-04` (`Delegated` resolved), `O-09` (`Confirmed` Fixed-Office petty float `<= 20,000 DZD`). |
 | **`cash_topups` & `cash_hand_ins`** | Fixed-preset top-ups (`[1k, 2k, 5k, 10k, 20k]` DZD; `pending_hand_in`, `confirmed`, `shortage_hold`, `disputed`), batch hand-in tracking (`expected_amount`, `received_amount`, `shortage_amount`), informational risk flags. Short batches hold **all** linked top-ups in `shortage_hold` (`0` ambiguous releases) until Admin reconciles. | `O-04` (`Delegated`), `O-05` (`Confirmed`). |
 | **`merchant_profiles` & `merchant_subscriptions`** | `merchant_profiles`: required `website_url` (`http`/`https`), `category`, `ccp_account_details`, optional `instagram_handle`, manual `verification_status` (`unverified \| verified`), API key + hashed secret key. **`merchant_subscriptions`** (`Stream 1`): separate B2B monthly subscription (`monthly_fee_centimes` defaulting to `2,000 DZD/month`, `status` [`active \| past_due \| canceled`], `current_period_start`, `current_period_end`, `confirmed_by_admin_id`) sitting completely outside customer wallet funds (`Section 5.6`). If `past_due`, creating new Hosted Checkout sessions is blocked (`403`) while existing `merchant_payable_balance` still settles via daily CCP payouts. | **`Open O-07`** (unverified vs. verified merchant transaction caps); **`O-06b`** (`Confirmed` two-stream separation; `Delegated` resolved monthly cadence `2,000 DZD/month`). |
@@ -161,16 +179,17 @@ All Blendinar schema changes **must** be generated as new forward-only migration
 | **`payout_batches`** | Daily simulated CCP settlements (`prepared`, `settled`, `failed`, `reversed`, `disputed`, `delayed`) keyed cleanly by merchant + cutoff window. Already-earned `merchant_payable_balance` always settles normally even if `merchant_subscriptions` is `past_due` (never confiscated, `CHECK >= 0`). | **`Open O-08`** (cutoff timezone, threshold, trigger mode); `O-06b` (`Confirmed` payable isolation). |
 | **`refund_requests`** | Customer `0`-fee pre-departure cash refunds (`locked_refund \| scheduled_next_day_pickup \| ready_for_pickup \| paid \| cancelled \| expired \| disputed`) with `office_id`, `cash_source_type` (`office_petty_float \| admin_scheduled_funding`), self-cancel before payout, and **72-hour auto-expiry** returning funds to Spendable Balance. Walk-in petty float serves `<= 20,000 DZD` at Fixed Offices; `> 20,000 DZD` or low float schedules next-day pickup. | `O-10` (`Confirmed`), **`O-09` (`Confirmed` Hybrid Option 4)**. |
 | **`notifications` (`Proposed` UX)** | In-app notification bell/feed rows (`type`, `title`, `message`, `reference_type`, `reference_id`, `is_read`) + `DEMO_MODE` simulated email logs for top-up confirmation/shortage alerts, `O-02` Step 2 KYC decisions, checkout receipts, `O-09` refund pickup scheduling & **`ready_for_pickup` at `[Fixed Office]`**, **48h/24h pre-72h expiry reminders**, Agent `80%` cash cap warnings, **Merchant Subscription renewal reminders / `past_due` alerts (`O-06b`)**, and Admin queue badges. | **`Proposed`** UX specification (`_docs/plan.md` Section 6.10). |
-| **`idempotency_keys`** | Composite uniqueness `(user_id, endpoint, key)` + `request_hash` (`Task 16`), checked **after** auth/password checks with in-transaction `pg_advisory_xact_lock`. | **Implemented in Task 16** (`src/db/schema.js` + `drizzle/0004_elite_titania.sql`); live suspension check follows in Task 21. |
+| **`idempotency_keys`** | Composite uniqueness `(user_id, endpoint, key)` + `request_hash` (`Task 16`), checked **after** live suspension (`Task 21`) and auth/password checks with in-transaction `pg_advisory_xact_lock`. | **Implemented in Task 16** (`src/db/schema.js` + `drizzle/0004_elite_titania.sql`); live suspension check ahead of replay **Implemented in Task 21**. |
 
 ### Target Blendinar v1 Entity-Relationship Diagram *(Planned — Pending `O-07` and `O-08` Decisions)*
 
-> **Note:** The ERD below represents the **planned Blendinar v1 target schema** (`_docs/plan.md` & `_docs/tasks.md`), not tables already present in `src/db/schema.js` today. Unverified merchant caps (`O-07`) and daily payout cutoff defaults (`O-08`) remain **`Open`** pending Lyna's decision before forward-only migration generation (while `O-06b` Two-Stream Merchant Revenue and `O-09` Hybrid Option 4 refund fields are resolved).
+> **Note:** The ERD below represents the **planned Blendinar v1 target schema** (`_docs/plan.md` & `_docs/tasks.md`), extending the `8` implemented tables in `src/db/schema.js` today. Unverified merchant caps (`O-07`) and daily payout cutoff defaults (`O-08`) remain **`Open`** pending Lyna's decision before forward-only migration generation (while `O-06b` Two-Stream Merchant Revenue and `O-09` Hybrid Option 4 refund fields are resolved).
 
 ```mermaid
 erDiagram
     users ||--o| wallets : "owns wallet buckets"
     users ||--o| passport_verifications : "2-step MRZ pre-scan + Agent check"
+    users ||--o{ account_status_audits : "suspension and reactivation audit trail"
     users ||--o| agent_profiles : "staffed as employee agent"
     offices ||--o{ agent_profiles : "assigns fixed-office agents"
     users ||--o| merchant_profiles : "operates external website"
@@ -203,9 +222,23 @@ erDiagram
         text name
         text password_hash "bcrypt hash"
         text role "customer | agent | merchant | admin"
-        text status "active | suspended (Read-Only GET)"
+        text status "active | suspended (Read-Only GET, Task 21)"
+        timestamp suspended_at "Nullable (Task 21)"
+        text suspended_reason "Nullable (Task 21)"
+        integer suspended_by FK "Nullable ON DELETE SET NULL"
         boolean email_verified
         boolean passport_verified "Stage 2 two-step MRZ + Agent check (O-02)"
+        timestamp created_at
+    }
+
+    account_status_audits {
+        serial id PK
+        integer target_user_id FK "ON DELETE CASCADE"
+        integer admin_user_id FK "ON DELETE CASCADE"
+        text previous_status "active | suspended"
+        text new_status "active | suspended"
+        text reason
+        boolean in_flight_held_for_review "true on suspend, false on reactivate"
         timestamp created_at
     }
 

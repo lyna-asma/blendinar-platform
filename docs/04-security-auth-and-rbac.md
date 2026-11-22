@@ -1,6 +1,6 @@
 # 04 — Security, Authentication, Simulated OTP & RBAC
 
-This guide explains how the platform verifies **who you are** (**Authentication**) and **what you are allowed to do** (**Authorization / RBAC**), covering what runs in `src/` on `next-product` (`Tasks 16–20` implemented) and the remaining planned Blendinar v1 security architecture.
+This guide explains how the platform verifies **who you are** (**Authentication**) and **what you are allowed to do** (**Authorization / RBAC**), covering what runs in `src/` on `next-product` (`Tasks 16–21` implemented) and the remaining planned Blendinar v1 security architecture.
 
 ---
 
@@ -67,19 +67,22 @@ In [`src/services/otp.js`](../src/services/otp.js):
 
 ---
 
-## 3. Password Protection & JWTs (Implemented Today + Task 18 Hardening)
+## 3. Password Protection & JWTs (Implemented Today + Task 18 & Task 21 Hardening)
 
 * **Password Hashing (`bcryptjs`):** Stored hashed (cost factor `10`), never plaintext.
-* **Re-Confirmation on Payments:** Even with a valid JWT, `confirmPaymentRequest` verifies the customer's password again via `bcrypt.compare` before debiting funds (`401` ahead of idempotency replay per **Task 16**).
+* **Re-Confirmation & Live Suspension on Payments:** Even with a valid JWT, `confirmPaymentRequest` checks live `customerUser.status === 'suspended'` (`403 Account suspended`) **before** verifying the customer's password (`bcrypt.compare`) or looking up/replaying an idempotency key (**Task 21**), re-checks `users.status` inside the transaction (`for('share')`), and verifies the password (`401`) ahead of idempotency replay (**Task 16**).
 * **JWTs (`src/middleware/auth.js`):** `generateToken` issues 24-hour tokens signed with `getJwtSecret()`.
   * **Fail-Fast Production Secret Guard (`Task 18` Implemented):** [`src/middleware/auth.js`](../src/middleware/auth.js) keeps `DEFAULT_JWT_SECRET` strictly for non-production local development, while throwing `JWT_SECRET must be explicitly configured in production` whenever `NODE_ENV === 'production'` and `JWT_SECRET` is missing, blank, or matches any legacy placeholder — checked lazily in `getJwtSecret()`, propagated cleanly ahead of `try/catch` in `requireAuth`, and enforced before port binding in `startServer()` ([`src/index.js`](../src/index.js)).
 
 ---
 
-## 4. Permissions & Role Checks (Implemented Today + Tasks 18–20)
+## 4. Permissions & Role Checks (Implemented Today + Tasks 18–21)
 
-**RBAC** (*Role-Based Access Control*) restricts routes by user role in [`src/middleware/auth.js`](../src/middleware/auth.js):
-1. **`requireAuth`**: Validates `Authorization: Bearer <token>`, returning `401` if missing, malformed, tampered, or expired (after loading `getJwtSecret()`).
+**RBAC** (*Role-Based Access Control*) restricts routes by user role and live account status in [`src/middleware/auth.js`](../src/middleware/auth.js):
+1. **`requireAuth` (Synchronous JWT + Live DB `users.status` Check, `Task 21` Implemented):**
+   - Outer function stays synchronous to load `getJwtSecret()` and run `jwt.verify()` on `Authorization: Bearer <token>`, returning `401` if missing, malformed, tampered, or expired (and throwing synchronously on misconfigured production `JWT_SECRET`).
+   - Queries PostgreSQL `users` (`status`, `suspendedAt`, `suspendedReason`) using numeric `decoded.id`, preserving JWT `decoded.id` / `decoded.role` (synthetic test/ghost tokens without a DB row fall back safely while honoring `decoded.status === 'suspended'`).
+   - When suspended (`status === 'suspended'`), only `GET` requests matching `SUSPENDED_GET_ALLOWLIST` (`/api/customer/balance`, `/api/customer/transactions`, `/api/customer/profile`, `/api/customer/kyc/passport` after query/hash/trailing-slash normalization) pass through (`req.user.readOnly = true`); all other endpoints return `403 { error: 'Account suspended', status: 'suspended', suspendedReason, suspendedAt }` immediately (and non-customers hitting allowlisted customer routes still receive `403 Insufficient permissions` from `requireRole('customer')`).
 2. **`requireRole(...roles)`**: Checks `req.user.role` against allowed roles (`customer`, `agent`, `merchant`, `admin` in `schema.js` from Task 19; active routes guard `customer` `/api/customer/*`, `agent`/`admin` `/api/agent/*`, `merchant` `/api/merchant/*`, and `admin` `/api/admin/*`), returning `403` on mismatch.
 3. **`requireSelfOrAdmin`**: Defined in `src/middleware/auth.js` as a reusable guard for parameterized `:userId` routes (currently routes read `req.user.id` directly from the verified JWT rather than trusting client-supplied IDs).
 4. **No Self-Registered Admins/Agents & Hardened Admin Seeding (`Tasks 18–19`):** `POST /api/auth/register` rejects `role: 'admin'` and `role: 'agent'` with `403`. Admins are created solely by [`src/scripts/seed-admin.js`](../src/scripts/seed-admin.js), which supports `ADMIN_EMAIL` and/or `ADMIN_PHONE` with explicit non-empty `ADMIN_PASSWORD` (zero hardcoded fallbacks).
@@ -117,7 +120,7 @@ stateDiagram-v2
 
 ---
 
-## 6. Blendinar v1 Security, Authentication & Trust Model *(Tasks 19–20 Implemented; Tasks 21–28 Planned)*
+## 6. Blendinar v1 Security, Authentication & Trust Model *(Tasks 19–21 Implemented; Tasks 22–28 Planned)*
 
 ### 6.1 Email-Required Registration + Simulated Email OTP; Optional Phone Backup Recovery (`R7-B`, `O-01 Confirmed`, **Implemented in Task 19**)
 - Tourists and foreigners without an Algerian SIM card register and verify using **email + password** alone (**Confirmed**).
@@ -138,16 +141,30 @@ Physical badges, uniforms, or chat screenshots are **never** treated as security
 - Registered Agent's name, role type (`Fixed-Location Office / Partner Point` vs. `Individual Agent`), and verification code.
 - Any `pending_hand_in` top-up recorded under that verified agent.
 
-### 6.4 4-Role RBAC & Live Account Suspension with Read-Only Mode (`R2-B`, `R15`, `O-03 Confirmed`, Tasks 21–22)
-- `requireRole` expands to 4 roles (`customer`, `agent`, `merchant`, `admin`). Public `/api/auth/register` blocks self-registration of both `agent` and `admin` (`403`).
-- **`requireAuth` Live DB Check & Read-Only Mode (`O-03 Confirmed`):** Every authenticated request checks live `users.status` (`active` vs. `suspended`) in PostgreSQL. Suspended customers **can log in in Read-Only Mode** (`GET` profile, separated 3 balances, transaction history, and suspension reason/appeal notice) so it is transparent their funds are preserved, while all financial or state-changing mutations (`POST` top-ups, payments, refunds, profile edits) fail immediately with **`403 Account suspended`**. In-flight pending top-ups and locked refunds stay held for Admin review, and existing balances/history are never erased.
+### 6.4 4-Role RBAC & Live Account Suspension with Read-Only Mode (`R2-B`, `R15`, `O-03 Confirmed`, **Implemented in Task 21**; Agent Role in Task 22)
+- `requireRole` supports 4 roles (`customer`, `agent`, `merchant`, `admin`). Public `/api/auth/register` blocks self-registration of both `agent` and `admin` (`403`).
+- **`requireAuth` Live DB Check & Read-Only Mode (`src/middleware/auth.js`, `O-03 Confirmed`, Implemented in Task 21):**
+  - Every authenticated request checks live `users.status` (`active` vs. `suspended`) in PostgreSQL while preserving JWT `decoded.id`/`decoded.role` (synthetic JWTs without DB rows default active unless `decoded.status === 'suspended'`).
+  - Suspended customers **can log in (`POST /api/auth/login`) in Read-Only Mode** (`status: 'suspended'`, `readOnly: true`, `suspendedAt`, `suspendedReason`, `suspensionNotice`) and inspect the 4 read-only `GET` allowlist endpoints:
+    1. `GET /api/customer/balance` — returns separated balances (`spendableBalance*`, `pendingTopUps*`, `lockedRefundBalance*`) plus `status: 'suspended'`, `readOnly: true`, `suspendedAt`, `suspendedReason`, and `suspensionNotice` (active customers keep the unchanged `{ balanceDinars, balanceCentimes }` shape).
+    2. `GET /api/customer/transactions` — preserves full chronological ledger history and sets `X-Account-Status: suspended`, `X-Account-Read-Only: true`, and `X-Suspension-Reason` headers.
+    3. `GET /api/customer/profile` — returns safe profile (`passwordHash` omitted), `status`, `readOnly`, `suspension` (`reason`, `suspendedAt`, `appealNotice`, `inFlightHoldNotice` or `null`), and separated balances.
+    4. `GET /api/customer/kyc/passport` — returns KYC summary (`topUpEligible: false` when suspended).
+  - All other requests (all mutations, payment inspections/confirmations, MRZ pre-check, phone OTP endpoints, and all routes for suspended `merchant`/`agent` accounts) fail immediately with **`403 Account suspended`**.
+- **Service-Layer Defense in Depth (`403 Account suspended`):**
+  - `confirmPaymentRequest` (`src/services/payment.js`) rejects suspended customers **before** `bcrypt.compare` password checking and idempotency lookup/replay, and re-checks live `users.status` (`for('share')`) inside `db.transaction` ahead of idempotency replay and debit.
+  - `createPaymentRequest` (`src/services/payment.js`) and `merchantTopUp` (`src/services/wallet.js`) reject suspended actors at the service layer (`403 Account suspended`).
+- **Admin Suspend / Reactivate & Audit Flow (`src/services/account-status.js`, `src/routes/admin.js`):**
+  - `POST /api/admin/users/:userId/suspend` requires Admin role and non-blank `reason`, rejects self-suspension and suspending other admins (`400`), rejects duplicate suspension (`409`), updates `users` under `SELECT ... FOR UPDATE`, preserves all `wallets` balances and append-only `transactions` rows, and inserts an immutable `account_status_audits` row (`in_flight_held_for_review: true`).
+  - `POST /api/admin/users/:userId/reactivate` (optional `reason`, defaulting to `'Reactivated by administrator after review'`) rejects non-suspended users (`409`), clears suspension fields, and appends an `account_status_audits` row (`in_flight_held_for_review: false`).
+  - `GET /api/admin/users/:userId/status-audits` returns `{ user, audits }` chronologically.
 
 ### 6.5 External Merchant API Keys & Redirect Safety (`R9-B`, Task 28)
 - Registered merchants receive an API key and a secret key stored **hashed at rest** (shown once on creation/rotation).
 - Checkout session creation validates `return_url` and `cancel_url` strictly (`http:`/`https:`, blocking `javascript:` XSS schemes and open-redirect abuse).
 - Hosted Checkout displays the merchant's registered domain and manual Admin verification badge (`Verified Merchant` vs. `Unverified Merchant — lower transaction limits apply`).
 
-### 6.6 Blendinar v1 Email Auth, Two-Step Passport KYC & Live Suspension Flow *(Tasks 19–20 Implemented; Task 21 Planned)*
+### 6.6 Blendinar v1 Email Auth, Two-Step Passport KYC & Live Suspension Flow *(Tasks 19–21 Implemented)*
 
 ```mermaid
 sequenceDiagram
@@ -157,6 +174,7 @@ sequenceDiagram
     participant OTP as Simulated OTP (DEMO_MODE)
     participant KYC as In-App ICAO MRZ Verifier
     actor Agent as Employee Agent
+    actor Admin as Platform Admin
     participant AuthMW as requireAuth (Live DB Check)
     participant DB as PostgreSQL
 
@@ -181,12 +199,16 @@ sequenceDiagram
         Agent->>DB: Click Reject with mandatory reason -> passport_rejected (Admin review)
     end
 
-    Tourist->>AuthMW: Authenticated Request with JWT
+    opt Admin Suspension & Reactivation (O-03 Confirmed - Task 21)
+        Admin->>DB: POST /api/admin/users/:userId/suspend -> users.status = suspended + account_status_audits (wallets untouched)
+    end
+
+    Tourist->>AuthMW: Authenticated Request with existing or fresh JWT
     AuthMW->>DB: Check live users.status (active vs suspended)
     alt users.status == active
         AuthMW-->>Tourist: Full read and financial mutation access
-    else users.status == suspended (O-03 Confirmed)
-        AuthMW-->>Tourist: Read-Only GET allowed (Balances intact); mutations rejected 403 Account Suspended
+    else users.status == suspended (Read-Only Mode)
+        AuthMW-->>Tourist: GET allowlist (balance, transactions, profile, kyc/passport) allowed; all else 403 Account suspended
     end
 ```
 

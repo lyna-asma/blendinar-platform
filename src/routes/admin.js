@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { adminLoadShopBalance } from '../services/wallet.js';
+import { suspendUser, reactivateUser, listStatusAudits } from '../services/account-status.js';
 import { listAdminKycReviews, reviewCustomerPassportKyc } from '../services/kyc.js';
 
 const router = Router();
@@ -80,5 +81,54 @@ router.post('/kyc/customers/:userId/review', async (req, res) => {
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+function statusHandler(fn, label) {
+  return async (req, res) => {
+    try {
+      const result = await fn(req);
+      return res.status(200).json(result);
+    } catch (error) {
+      if (error.statusCode) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      console.error('Error in admin status route (' + label + '):', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  };
+}
+
+/** POST /api/admin/users/:userId/suspend (Task 21, O-03) */
+router.post(
+  '/users/:userId/suspend',
+  statusHandler(
+    (req) =>
+      suspendUser({
+        adminUserId: req.user.id,
+        targetUserId: req.params.userId,
+        reason: (req.body || {}).reason,
+      }),
+    'suspend user'
+  )
+);
+
+/** POST /api/admin/users/:userId/reactivate (Task 21, O-03) */
+router.post(
+  '/users/:userId/reactivate',
+  statusHandler(
+    (req) =>
+      reactivateUser({
+        adminUserId: req.user.id,
+        targetUserId: req.params.userId,
+        reason: (req.body || {}).reason,
+      }),
+    'reactivate user'
+  )
+);
+
+/** GET /api/admin/users/:userId/status-audits (Task 21) */
+router.get(
+  '/users/:userId/status-audits',
+  statusHandler((req) => listStatusAudits({ targetUserId: req.params.userId }), 'status audits')
+);
 
 export default router;

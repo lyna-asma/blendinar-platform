@@ -3,6 +3,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getCustomerBalance, getCustomerTransactions } from '../services/wallet.js';
 import { inspectPaymentRequest, confirmPaymentRequest } from '../services/payment.js';
 import { getCustomerKycSummary, submitPassportMrzPrecheck } from '../services/kyc.js';
+import { getCustomerProfile, SUSPENSION_NOTICE } from '../services/account-status.js';
 
 const router = Router();
 
@@ -17,6 +18,25 @@ router.use(requireRole('customer'));
 router.get('/balance', async (req, res) => {
   try {
     const balance = await getCustomerBalance(req.user.id);
+    // here we check if the user is suspended and if so, we return a read-only balance response with additional suspension information
+    if (req.user.status === 'suspended') {
+      return res.status(200).json({
+        // ...balance is the same as the normal balance response, but we add additional fields to indicate that the account is suspended and read-only
+        ...balance,
+        spendableBalanceDinars: balance.balanceDinars,
+        spendableBalanceCentimes: balance.balanceCentimes,
+        pendingTopUpsDinars: 0,
+        pendingTopUpsCentimes: 0,
+        lockedRefundBalanceDinars: 0,
+        lockedRefundBalanceCentimes: 0,
+        status: 'suspended',
+        // why do we have the readonly here if the get request only displays fetched data ,  that must already execute a read only ?
+        readOnly: true,
+        suspendedAt: req.user.suspendedAt ?? null,
+        suspendedReason: req.user.suspendedReason ?? null,
+        suspensionNotice: SUSPENSION_NOTICE,
+      });
+    }
     return res.status(200).json(balance);
   } catch (error) {
     console.error('Error fetching customer balance:', error);
@@ -31,9 +51,34 @@ router.get('/balance', async (req, res) => {
 router.get('/transactions', async (req, res) => {
   try {
     const transactionsList = await getCustomerTransactions(req.user.id);
+    if (req.user.status === 'suspended') {
+      res.set('X-Account-Status', 'suspended');
+      res.set('X-Account-Read-Only', 'true');
+      const safeReason = String(req.user.suspendedReason ?? '')
+        .replace(/[^\x20-\x7E]+/g, ' ')
+        .trim();
+      res.set('X-Suspension-Reason', safeReason);
+    }
     return res.status(200).json(transactionsList);
   } catch (error) {
     console.error('Error fetching customer transactions:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/customer/profile
+ * Safe profile + status + separated balances (allowed in Read-Only Mode)
+ */
+router.get('/profile', async (req, res) => {
+  try {
+    const profile = await getCustomerProfile(req.user.id);
+    return res.status(200).json(profile);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error fetching customer profile:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

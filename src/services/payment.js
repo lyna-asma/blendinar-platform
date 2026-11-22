@@ -1,3 +1,4 @@
+//crypto is a built-in Node.js module that provides cryptographic functionality, including a set of wrappers for OpenSSL's hash, HMAC, cipher, decipher, sign, and verify functions. It can be used to generate random bytes, create hashes, and perform encryption and decryption.
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { eq, and, sql } from 'drizzle-orm';
@@ -49,6 +50,12 @@ export async function createPaymentRequest({
   if (!merchant || merchant.role !== 'merchant') {
     const err = new Error('Merchant not found');
     err.statusCode = 404;
+    throw err;
+  }
+
+  if (merchant.status === 'suspended') {
+    const err = new Error('Account suspended');
+    err.statusCode = 403;
     throw err;
   }
 
@@ -208,6 +215,13 @@ export async function confirmPaymentRequest({
     throw err;
   }
 
+  // 2b. Suspended accounts rejected before password and idempotency lookup/replay (R12-B, O-03)
+  if (customerUser.status === 'suspended') {
+    const err = new Error('Account suspended');
+    err.statusCode = 403;
+    throw err;
+  }
+
   // 3. Password verification strictly BEFORE idempotency check/replay
   const isPasswordValid = await bcrypt.compare(password, customerUser.passwordHash);
   if (!isPasswordValid) {
@@ -259,6 +273,17 @@ export async function confirmPaymentRequest({
 
   try {
     return await dbClient.transaction(async (tx) => {
+      const [liveCustomer] = await tx
+        .select({ status: users.status })
+        .from(users)
+        .where(eq(users.id, customerUserId))
+        .for('share');
+      if (liveCustomer?.status === 'suspended') {
+        const err = new Error('Account suspended');
+        err.statusCode = 403;
+        throw err;
+      }
+
       if (trimmedKey) {
         const lockScope = `${normalizedEndpoint}:${trimmedKey}`;
         await tx.execute(

@@ -1,4 +1,7 @@
 import jwt from 'jsonwebtoken';
+import { eq } from 'drizzle-orm';
+import { db } from '../db/index.js';
+import { users } from '../db/schema.js';
 
 export const DEFAULT_JWT_SECRET = 'dev-jwt-secret-key-change-in-production';
 
@@ -37,8 +40,25 @@ export function generateToken(payload, options = {}) {
   });
 }
 
+const SUSPENDED_GET_ALLOWLIST = new Set([
+  '/api/customer/balance',
+  '/api/customer/transactions',
+  '/api/customer/profile',
+  '/api/customer/kyc/passport',
+]);
+
+function normalizePathname(originalUrl) {
+  let pathname = String(originalUrl || '').split('?')[0].split('#')[0];
+  while (pathname.length > 1 && pathname.endsWith('/')) {
+    pathname = pathname.slice(0, -1);
+  }
+  return pathname;
+}
+
 /**
- * Middleware: Verifies JWT token in Authorization header
+ * Middleware: Verifies JWT token, then checks live users.status in PostgreSQL.
+ * Suspended accounts (O-03) are limited to the read-only GET allowlist.
+ * Outer function stays synchronous so getJwtSecret()/jwt.verify errors propagate synchronously.
  */
 export function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization || req.headers.Authorization;
@@ -55,18 +75,56 @@ export function requireAuth(req, res, next) {
   const token = parts[1].trim();
   const secret = getJwtSecret();
 
+  let decoded;
   try {
-    const decoded = jwt.verify(token, secret);
-    req.user = decoded;
-    return next();
+    decoded = jwt.verify(token, secret);
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
       return res.status(401).json({ error: 'Token has expired' });
     }
     return res.status(401).json({ error: 'Invalid authentication token' });
   }
-}
 
+  (async () => {
+    let dbRow = null;
+    const numericId = Number(decoded?.id);
+    if (Number.isSafeInteger(numericId) && numericId > 0) {
+      [dbRow] = await db
+        .select({
+          status: users.status,
+          suspendedAt: users.suspendedAt,
+          suspendedReason: users.suspendedReason,
+        })
+        .from(users)
+        .where(eq(users.id, numericId))
+        .limit(1);
+    }
+
+    const suspended = dbRow?.status === 'suspended' || decoded?.status === 'suspended';
+    const status = suspended ? 'suspended' : 'active';
+    req.user = {
+      ...decoded,
+      status,
+      readOnly: suspended,
+      suspendedAt: suspended ? (dbRow?.suspendedAt ?? null) : null,
+      suspendedReason: suspended ? (dbRow?.suspendedReason ?? null) : null,
+    };
+
+    if (suspended) {
+      const allowed =
+        req.method === 'GET' && SUSPENDED_GET_ALLOWLIST.has(normalizePathname(req.originalUrl));
+      if (!allowed) {
+        return res.status(403).json({
+          error: 'Account suspended',
+          status: 'suspended',
+          suspendedReason: req.user.suspendedReason,
+          suspendedAt: req.user.suspendedAt,
+        });
+      }
+    }
+    return next();
+  })().catch(next);
+}
 /**
  * Middleware factory: Enforces user role(s)
  */

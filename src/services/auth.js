@@ -388,6 +388,27 @@ export async function loginUser({ email, phone, password }) {
 
   const token = generateToken(userPayload);
 
+  if (user.status === 'suspended') {
+    const suspendedAt = user.suspendedAt ? new Date(user.suspendedAt).toISOString() : null;
+    const suspendedReason = user.suspendedReason ?? null;
+    return {
+      token,
+      user: {
+        ...userPayload,
+        status: 'suspended',
+        readOnly: true,
+        suspendedAt,
+        suspendedReason,
+      },
+      status: 'suspended',
+      readOnly: true,
+      suspendedAt,
+      suspendedReason,
+      suspensionNotice:
+        'Account suspended (Read-Only Mode). Existing balances and transaction history are preserved; financial and state-changing actions are disabled pending Admin review.',
+    };
+  }
+
   return {
     token,
     user: userPayload,

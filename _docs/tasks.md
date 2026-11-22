@@ -164,7 +164,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 - **Open owner decisions:** `None` (`O-02` Confirmed workaround: 2-step hybrid — customer in-app ICAO MRZ pre-scan + Agent physical double-check Approve/Reject at first top-up with SHA-256 uniqueness & zero raw photo storage).
 
 #### Task 21: Customer Account Status (`active` / `suspended`), Live `requireAuth` Enforcement & Read-Only Mode (`O-03`)
-- **Status:** `Ready for Grooming / Active Blendinar v1`
+- **Status:** `Completed (Blendinar v1 — Milestone 2)` *(verified on `next-product`: `14` test files, `195` passed, `npm run build` passed, `drizzle/0007_foamy_baron_strucker.sql`, `QA: PASS`, `REVIEW: APPROVE`)*
 - **Goal:** Add `status` (`active` / `suspended`) on accounts, update `requireAuth` to check live database status on authenticated requests, allow suspended customers **Read-Only login** (`GET` profile, separated 3 balances, transaction history, reason/appeal notice), and block all financial/state-changing mutations (`403 Account suspended`) while holding in-flight items for Admin review (`O-03 Confirmed`).
 - **In plain words:** Lets an Admin freeze an abusing customer's account so they can still log in and clearly see that their money and history are preserved (Read-Only Mode), while immediately blocking any spending, top-ups, refunds, or edits (`403`).
 - **Product plan rules & requirements:** `_docs/plan.md` `R15`, Scenario `10`, Check `32`, `O-03` (`Confirmed`).
@@ -172,9 +172,9 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - *Happy path (Scenario 10):* Customer Karim has `2,000 DZD` Spendable Balance and 3 transactions. Admin suspends Karim (`status: 'suspended'`, reason logged). Karim logs in (or uses existing JWT) on `GET /api/customer/balance` and `GET /api/customer/transactions` -> receives `200` Read-Only data plus suspension reason/appeal banner showing his `2,000 DZD` balance and 3 transactions are intact.
   - *Failure:* Karim attempts `POST` checkout confirmation, `POST` refund request, or profile edit with his JWT -> `requireAuth` live DB status check immediately returns `403 Account suspended`. Any in-flight pending top-ups or locked refunds remain held for Admin review. Non-admin calling Admin suspend/reactivate -> `403`.
 - **Acceptance criteria:**
-  - [ ] Forward-only migration adds `status` (`active` | `suspended`), `suspended_at`, `suspended_reason`, `suspended_by` on `users`.
-  - [ ] `requireAuth` in `src/middleware/auth.js` queries live `users.status` and attaches live status; Read-Only `GET` account/balance/history endpoints succeed for suspended users with suspension status/reason metadata, while all financial and state-changing endpoints reject `suspended` users with `403 Account suspended` (before idempotency replay).
-  - [ ] Admin suspend/reactivate endpoints record immutable audit events, leave in-flight pending top-ups/locked refunds held for Admin review, and **never** modify wallet balances or ledger rows.
+  - [x] Forward-only migration adds `status` (`active` | `suspended`), `suspended_at`, `suspended_reason`, `suspended_by` on `users`.
+  - [x] `requireAuth` in `src/middleware/auth.js` queries live `users.status` and attaches live status; Read-Only `GET` account/balance/history endpoints succeed for suspended users with suspension status/reason metadata, while all financial and state-changing endpoints reject `suspended` users with `403 Account suspended` (before idempotency replay).
+  - [x] Admin suspend/reactivate endpoints record immutable audit events, leave in-flight pending top-ups/locked refunds held for Admin review, and **never** modify wallet balances or ledger rows.
 - **Out of scope:** Automatic algorithmic bans (`Confirmed` prohibited — Admin review only).
 - **Dependencies:** Task 16, Task 19.
 - **Relevant existing implementation or files:** `src/db/schema.js`, `src/middleware/auth.js` (`requireAuth`), `src/routes/admin.js`, `src/routes/customer.js`, `tests/rbac.test.js`.

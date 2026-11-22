@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { pgTable, serial, text, timestamp, boolean, bigint, integer, check, unique } from 'drizzle-orm/pg-core';
+// typesafe way is to use the sql tag to write raw SQL expressions, which can be used in check constraints and other places where you need to write raw SQL.
 import { sql } from 'drizzle-orm';
 
 export const users = pgTable('users', {
@@ -27,6 +28,22 @@ export const users = pgTable('users', {
   })
     .notNull()
     .default('unverified_passport'),
+  status: text('status', { enum: ['active', 'suspended'] }).notNull().default('active'),
+  suspendedAt: timestamp('suspended_at'),
+  suspendedReason: text('suspended_reason'),
+  suspendedBy: integer('suspended_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const accountStatusAudits = pgTable('account_status_audits', {
+  id: serial('id').primaryKey(),
+  targetUserId: integer('target_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  adminUserId: integer('admin_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  previousStatus: text('previous_status', { enum: ['active', 'suspended'] }).notNull(),
+  newStatus: text('new_status', { enum: ['active', 'suspended'] }).notNull(),
+  reason: text('reason').notNull(),
+  // inFlightHeldForReview is a boolean that indicates whether the account status change is currently being held for review by an admin. This is used to prevent multiple admins from making conflicting changes to the same user's account status at the same time.
+  inFlightHeldForReview: boolean('in_flight_held_for_review').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -37,6 +54,7 @@ export const passportVerifications = pgTable('passport_verifications', {
     .unique()
     .references(() => users.id, { onDelete: 'cascade' }),
   passportHash: text('passport_hash').notNull().unique(),
+  // maskedHint is a hint of the passport number, with all but the last 4 characters masked with asterisks, e.g. "********1234"
   maskedHint: text('masked_hint').notNull(),
   issuingCountry: text('issuing_country').notNull(),
   expiresAt: timestamp('expires_at').notNull(),
@@ -45,16 +63,19 @@ export const passportVerifications = pgTable('passport_verifications', {
       'prechecked_pending_agent',
       'verified',
       'passport_rejected',
-      'pending_admin_review',
+      'pending_admin_review',// flagged for review by an agent
     ],
   }).notNull(),
+  // anamolyReason is the reason why the passport verification was rejected or flagged for review, and is only set when verificationStatus is 'passport_rejected' or 'pending_admin_review'
   anomalyReason: text('anomaly_reason'),
   verifiedByAgentId: integer('verified_by_agent_id').references(() => users.id, {
     onDelete: 'set null',
   }),
   verifiedAt: timestamp('verified_at'),
   rejectionReason: text('rejection_reason'),
+  // updatedAt is the time when the passport verification record was last updated, which is different from verifiedAt which is the time when the passport was actually verified
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  // createdAt is the time when the passport verification record was created, which is different from verifiedAt which is the time when the passport was actually verified
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -83,7 +104,7 @@ export const wallets = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
-    check('balance_non_negative', sql`${table.balance} >= 0`),
+    check('balance_non_negative', /*typesafe way of writing contraints with drizzle*/sql`${table.balance} >= 0`),
   ]
 );
 
@@ -97,6 +118,7 @@ export const transactions = pgTable(
     fromWalletId: integer('from_wallet_id').references(() => wallets.id),
     toWalletId: integer('to_wallet_id').references(() => wallets.id),
     amount: bigint('amount', { mode: 'number' }).notNull(),
+    // fee amount is 
     feeAmount: bigint('fee_amount', { mode: 'number' }).notNull().default(0),
     status: text('status', {
       enum: ['completed', 'reversed'],
@@ -138,6 +160,7 @@ export const idempotencyKeys = pgTable(
     userId: integer('user_id')
       .notNull()
       .references(() => users.id),
+      // the request path is taken from the request object, and is used to ensure that the same request is not processed multiple times
     endpoint: text('endpoint').notNull(),
     requestHash: text('request_hash').notNull(),
     statusCode: integer('status_code').notNull(),

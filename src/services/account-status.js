@@ -1,0 +1,201 @@
+import { eq, asc, sql } from 'drizzle-orm';
+import { db } from '../db/index.js';
+import { users, accountStatusAudits } from '../db/schema.js';
+import { getCustomerBalance } from './wallet.js';
+
+export const SUSPENSION_NOTICE =
+  'Account suspended (Read-Only Mode). Existing balances and transaction history are preserved; financial and state-changing actions are disabled pending Admin review.';
+export const APPEAL_NOTICE =
+  'Contact Blendinar support to appeal. Your funds are preserved and are never deleted or confiscated.';
+export const IN_FLIGHT_HOLD_NOTICE =
+  'Any pending top-ups or locked refunds remain held for Administrator review.';
+export const DEFAULT_REACTIVATION_REASON = 'Reactivated by administrator after review';
+
+function statusError(message, statusCode) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+export function parseUserIdParam(raw) {
+  if (typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw)) {
+    throw statusError('Invalid user ID', 400);
+  }
+  const id = Number(raw);
+  if (!Number.isSafeInteger(id)) {
+    throw statusError('Invalid user ID', 400);
+  }
+  return id;
+}
+
+function iso(value) {
+  if (!value) return null;
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function statusSummary(user) {
+  return {
+    id: user.id,
+    role: user.role,
+    status: user.status,
+    suspendedAt: iso(user.suspendedAt),
+    suspendedReason: user.suspendedReason ?? null,
+    suspendedBy: user.suspendedBy ?? null,
+  };
+}
+
+function auditView(a) {
+  return {
+    id: a.id,
+    targetUserId: a.targetUserId,
+    adminUserId: a.adminUserId,
+    previousStatus: a.previousStatus,
+    newStatus: a.newStatus,
+    reason: a.reason,
+    inFlightHeldForReview: a.inFlightHeldForReview,
+    createdAt: iso(a.createdAt),
+  };
+}
+
+export async function suspendUser({ adminUserId, targetUserId, reason }, dbClient = db) {
+  const id = parseUserIdParam(String(targetUserId));
+  if (typeof reason !== 'string' || reason.trim() === '') {
+    throw statusError('Suspension reason is required', 400);
+  }
+  const trimmedReason = reason.trim();
+  if (id === adminUserId) {
+    throw statusError('Administrators cannot suspend themselves', 400);
+  }
+
+  return dbClient.transaction(async (tx) => {
+    const [target] = await tx.select().from(users).where(eq(users.id, id)).for('update');
+    if (!target) throw statusError('User not found', 404);
+    if (target.role === 'admin') {
+      throw statusError('Administrator accounts cannot be suspended', 400);
+    }
+    if (target.status === 'suspended') {
+      throw statusError('Account is already suspended', 409);
+    }
+
+    const [updated] = await tx
+      .update(users)
+      .set({
+        status: 'suspended',
+        suspendedAt: sql`now()`,
+        suspendedReason: trimmedReason,
+        suspendedBy: adminUserId,
+      })
+      .where(eq(users.id, id))
+      .returning();
+
+    const [audit] = await tx
+      .insert(accountStatusAudits)
+      .values({
+        targetUserId: id,
+        adminUserId,
+        previousStatus: 'active',
+        newStatus: 'suspended',
+        reason: trimmedReason,
+        inFlightHeldForReview: true,
+      })
+      .returning();
+
+    return {
+      message: 'User account suspended',
+      user: statusSummary(updated),
+      audit: auditView(audit),
+      inFlightHeldForReview: true,
+    };
+  });
+}
+
+export async function reactivateUser({ adminUserId, targetUserId, reason }, dbClient = db) {
+  const id = parseUserIdParam(String(targetUserId));
+  if (reason !== undefined && reason !== null && typeof reason !== 'string') {
+    throw statusError('Reason must be a string', 400);
+  }
+  const trimmedReason =
+    typeof reason === 'string' && reason.trim() !== ''
+      ? reason.trim()
+      : DEFAULT_REACTIVATION_REASON;
+
+  return dbClient.transaction(async (tx) => {
+    const [target] = await tx.select().from(users).where(eq(users.id, id)).for('update');
+    if (!target) throw statusError('User not found', 404);
+    if (target.status !== 'suspended') {
+      throw statusError('Account is not currently suspended', 409);
+    }
+
+    const [updated] = await tx
+      .update(users)
+      .set({ status: 'active', suspendedAt: null, suspendedReason: null, suspendedBy: null })
+      .where(eq(users.id, id))
+      .returning();
+
+    const [audit] = await tx
+      .insert(accountStatusAudits)
+      .values({
+        targetUserId: id,
+        adminUserId,
+        previousStatus: 'suspended',
+        newStatus: 'active',
+        reason: trimmedReason,
+        inFlightHeldForReview: false,
+      })
+      .returning();
+
+    return {
+      message: 'User account reactivated',
+      user: statusSummary(updated),
+      audit: auditView(audit),
+      inFlightHeldForReview: false,
+    };
+  });
+}
+
+export async function listStatusAudits({ targetUserId }, dbClient = db) {
+  const id = parseUserIdParam(String(targetUserId));
+  const [target] = await dbClient.select().from(users).where(eq(users.id, id)).limit(1);
+  if (!target) throw statusError('User not found', 404);
+  const rows = await dbClient
+    .select()
+    .from(accountStatusAudits)
+    .where(eq(accountStatusAudits.targetUserId, id))
+    .orderBy(asc(accountStatusAudits.createdAt), asc(accountStatusAudits.id));
+  return { user: statusSummary(target), audits: rows.map(auditView) };
+}
+
+export async function getCustomerProfile(userId, dbClient = db) {
+  const [user] = await dbClient.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!user) throw statusError('User not found', 404);
+  const balance = await getCustomerBalance(userId, dbClient);
+  const suspended = user.status === 'suspended';
+  return {
+    id: user.id,
+    email: user.email,
+    phone: user.phone ?? null,
+    name: user.name,
+    role: user.role,
+    emailVerified: user.emailVerified,
+    phoneVerified: user.phoneVerified,
+    passportVerified: user.passportVerified,
+    kycStatus: user.kycStatus,
+    createdAt: iso(user.createdAt),
+    status: user.status,
+    readOnly: suspended,
+    suspension: suspended
+      ? {
+          reason: user.suspendedReason ?? null,
+          suspendedAt: iso(user.suspendedAt),
+          appealNotice: APPEAL_NOTICE,
+          inFlightHoldNotice: IN_FLIGHT_HOLD_NOTICE,
+        }
+      : null,
+    spendableBalanceDinars: balance.balanceDinars,
+    spendableBalanceCentimes: balance.balanceCentimes,
+    pendingTopUpsDinars: 0,
+    pendingTopUpsCentimes: 0,
+    lockedRefundBalanceDinars: 0,
+    lockedRefundBalanceCentimes: 0,
+  };
+}
