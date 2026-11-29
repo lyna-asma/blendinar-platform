@@ -120,7 +120,7 @@ stateDiagram-v2
 
 ---
 
-## 6. Blendinar v1 Security, Authentication & Trust Model *(Tasks 19–21 Implemented; Tasks 22–28 Planned)*
+## 6. Blendinar v1 Security, Authentication & Trust Model *(Tasks 19–26 Implemented; Tasks 27–28 Planned)*
 
 ### 6.1 Email-Required Registration + Simulated Email OTP; Optional Phone Backup Recovery (`R7-B`, `O-01 Confirmed`, **Implemented in Task 19**)
 - Tourists and foreigners without an Algerian SIM card register and verify using **email + password** alone (**Confirmed**).
@@ -136,13 +136,13 @@ Blendinar v1 accepts **passports only** (real third-party camera OCR APIs and na
 3. **Stage 3 — Cash Top-Up Authorization:** Only customers approved in Step 2 (`passport_verified = true`, unexpired passport) pass `POST /api/agent/top-ups/check-eligibility`.
 4. **Stage 4 — Real Camera OCR APIs:** Explicitly **Future**.
 
-### 6.3 Customer-Facing In-App Agent Verification (`R8-B`, Task 23)
-Physical badges, uniforms, or chat screenshots are **never** treated as security proof against impersonation. Inside their **own logged-in Blendinar account**, customers verify:
-- Registered Agent's name, role type (`Fixed-Location Office / Partner Point` vs. `Individual Agent`), and verification code.
-- Any `pending_hand_in` top-up recorded under that verified agent.
+### 6.3 Customer-Facing In-App Agent Verification (`R8-B`, **Implemented in Task 23**)
+Physical badges, uniforms, or chat screenshots are **never** treated as security proof against impersonation. Inside their **own logged-in Blendinar account**, customers verify via `GET /api/customer/agents/directory` and `GET /api/customer/agents/verify/:identifier`:
+- Registered Agent's name, role type (`Fixed-Location Office / Partner Point` vs. `Individual Agent`), and verification code (inactive/suspended agents are excluded from the directory and flagged `valid: false` if looked up directly).
+- Any `pending_hand_in` top-up recorded under that verified agent (Milestone 4).
 
-### 6.4 4-Role RBAC & Live Account Suspension with Read-Only Mode (`R2-B`, `R15`, `O-03 Confirmed`, **Implemented in Task 21**; Agent Role in Task 22)
-- `requireRole` supports 4 roles (`customer`, `agent`, `merchant`, `admin`). Public `/api/auth/register` blocks self-registration of both `agent` and `admin` (`403`).
+### 6.4 4-Role RBAC & Live Account Suspension with Read-Only Mode (`R2-B`, `R15`, `O-03 Confirmed`, **Implemented in Task 21 & Task 22**)
+- `requireRole` supports 4 roles (`customer`, `agent`, `merchant`, `admin`). Public `/api/auth/register` blocks self-registration of both `agent` and `admin` (`403`). Employee `agent` accounts (`fixed_office` with `250,000 DZD` cap or `individual` with `50,000 DZD` cap per `O-04`) are onboarded exclusively by `admin` via `POST /api/admin/agents` (**Implemented in Task 22**, zero `wallets` row created).
 - **`requireAuth` Live DB Check & Read-Only Mode (`src/middleware/auth.js`, `O-03 Confirmed`, Implemented in Task 21):**
   - Every authenticated request checks live `users.status` (`active` vs. `suspended`) in PostgreSQL while preserving JWT `decoded.id`/`decoded.role` (synthetic JWTs without DB rows default active unless `decoded.status === 'suspended'`).
   - Suspended customers **can log in (`POST /api/auth/login`) in Read-Only Mode** (`status: 'suspended'`, `readOnly: true`, `suspendedAt`, `suspendedReason`, `suspensionNotice`) and inspect the 4 read-only `GET` allowlist endpoints:

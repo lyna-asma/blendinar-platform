@@ -57,6 +57,34 @@
       "when": 1795210301284,
       "tag": "0007_foamy_baron_strucker",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795519734761,
+      "tag": "0008_salty_vargas",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795520387178,
+      "tag": "0009_huge_bloodscream",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795522863689,
+      "tag": "0010_overconfident_quicksilver",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795536614163,
+      "tag": "0011_lucky_venus",
+      "breakpoints": true
     }
   ]
 }

@@ -188,7 +188,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 ### Milestone 3 — Agent & Office Foundation
 
 #### Task 22: Employee `agent` Role (`R2-B`), Fixed Offices vs. Individual Agents & `50k`/`250k` Exposure Limits (`O-04`)
-- **Status:** `Ready for Grooming / Active Blendinar v1`
+- **Status:** `Completed (Blendinar v1 — Milestone 3)` *(verified on `next-product`: `drizzle/0008_salty_vargas.sql`, `tests/agent-office.test.js` (`6` tests), `19` test files / `214` passed, `npm run build` passed)*
 - **Goal:** Introduce Blendinar's 4th role (`agent`) with two employee categories (`fixed_office` / "Partner Point" vs. `individual`), Admin agent/office management endpoints, and centralized **Agent Cash Exposure Limits** (`50,000 DZD` Individual Agents; `250,000 DZD` Fixed-Location Offices per `O-04 Delegated`) — explicitly NOT a prepaid float.
 - **In plain words:** Adds Blendinar employee Agents and physical Blendinar offices to the platform with `50,000 DZD` exposure limits for mobile Individual Agents and `250,000 DZD` limits for higher-security Fixed-Location Offices.
 - **Product plan rules & requirements:** `_docs/plan.md` `R2-B`, `R5-B`, `R8-B`, Checks `18`, `33`, `O-04` (`Delegated`).
@@ -196,10 +196,10 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - *Happy path:* Admin creates Fixed-Location Office `"Algiers Center Partner Point"` and assigns an employee `agent` with verification identifier `AG-014` (`cash_exposure_limit: 25000000` centimes = `250,000 DZD`). Admin creates an Individual Agent (`cash_exposure_limit: 5000000` centimes = `50,000 DZD`). Agents log in and view their assignment and `0 DZD` exposure.
   - *Failure:* Self-registration with `role: 'agent'` via public `POST /api/auth/register` -> `403`. Customer or merchant calling `/api/agent/*` or Admin agent-creation routes -> `403`. Agent attempting to collect cash beyond `50,000 DZD` (Individual) or `250,000 DZD` (Fixed Office) -> rejected `400`.
 - **Acceptance criteria:**
-  - [ ] Forward-only migration updates user role enum (`customer`, `agent`, `merchant`, `admin`) and creates `offices` / `agent_profiles` tables with `agent_type` (`fixed_office` | `individual`), unique `verification_code`, location/hours/contact fields, `active` flag, and default exposure limits (`50,000 DZD` Individual / `250,000 DZD` Fixed Office, admin-configurable).
-  - [ ] `POST /api/auth/register` restricts public sign-up to `customer`/`merchant` (`403` for `agent` and `admin`); only `admin` onboards employee agents.
-  - [ ] `requireRole` enforces 4-role RBAC cleanly across `/api/customer`, `/api/agent`, `/api/merchant`, `/api/admin`.
-  - [ ] Agent Cash Exposure Limit is strictly modeled as unconfirmed cash cap (`0` initial exposure), **never** as a spendable prepaid wallet balance.
+  - [x] Forward-only migration updates user role enum (`customer`, `agent`, `merchant`, `admin`) and creates `offices` / `agent_profiles` tables with `agent_type` (`fixed_office` | `individual`), unique `verification_code`, location/hours/contact fields, `active` flag, and default exposure limits (`50,000 DZD` Individual / `250,000 DZD` Fixed Office, admin-configurable).
+  - [x] `POST /api/auth/register` restricts public sign-up to `customer`/`merchant` (`403` for `agent` and `admin`); only `admin` onboards employee agents.
+  - [x] `requireRole` enforces 4-role RBAC cleanly across `/api/customer`, `/api/agent`, `/api/merchant`, `/api/admin`.
+  - [x] Agent Cash Exposure Limit is strictly modeled as unconfirmed cash cap (`0` initial exposure), **never** as a spendable prepaid wallet balance.
 - **Out of scope:** Agent salary, payroll, or commission calculation (`Confirmed` excluded from v1); automated customer-to-agent matching & in-app scheduling (`Future`).
 - **Dependencies:** Task 19, Task 21.
 - **Relevant existing implementation or files:** `src/db/schema.js`, `src/middleware/auth.js`, `src/routes/auth.js`, `src/routes/admin.js`, `tests/rbac.test.js`.
@@ -209,7 +209,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 - **Open owner decisions:** `None` (`O-04` Delegated resolved: `50,000 DZD` Individual Agent / `250,000 DZD` Fixed-Location Office exposure limits).
 
 #### Task 23: Customer-Facing Agent & Office Directory and In-App Agent Trust Verification
-- **Status:** `Ready for Grooming / Active Blendinar v1` *(depends on Task 22)*
+- **Status:** `Completed (Blendinar v1 — Milestone 3)` *(verified on `next-product`: `tests/agent-directory.test.js` (`4` tests), `19` test files / `214` passed, `npm run build` passed)*
 - **Goal:** Provide the customer-facing Agent & Office Directory endpoint (showing locations, hours, and external contact details) plus an authenticated in-app Agent Identity Verification lookup so customers never rely on physical badges or screenshots.
 - **In plain words:** Lets tourists find nearby Blendinar offices or individual agents, contact them to meet, and verify inside their own logged-in Blendinar app that the person in front of them is a genuine active Blendinar employee.
 - **Product plan rules & requirements:** `_docs/plan.md` `R8-B`, Section `6.3`, Check `18`.
@@ -217,9 +217,9 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - *Happy path:* Logged-in customer Amira queries the Agent Directory -> sees active Fixed-Location Offices and Individual Agents (name, `fixed_office`/`individual` type, address/area, hours, external contact, verification code) with inactive/suspended agents hidden. Amira verifies agent code `AG-014` in-app and sees `"Active Fixed-Location Office Agent — Algiers Center Partner Point"` plus anti-screenshot safety warning.
   - *Failure:* Suspended or deactivated agent lookup returns inactive warning / not selectable; unauthenticated user calling private verification details -> `401`.
 - **Acceptance criteria:**
-  - [ ] Directory endpoint returns only active agents/offices with role type (`fixed_office` | `individual`), office address/area, opening hours, external contact info, and public verification identifier (never sensitive internal data or password hashes).
-  - [ ] Authenticated customer verification endpoint resolves agent code/ID and surfaces active status, verified name, office/role type, and explicit anti-impersonation notice payload.
-  - [ ] Suspended or deactivated agents are excluded from active directory listings and flagged invalid if looked up directly.
+  - [x] Directory endpoint returns only active agents/offices with role type (`fixed_office` | `individual`), office address/area, opening hours, external contact info, and public verification identifier (never sensitive internal data or password hashes).
+  - [x] Authenticated customer verification endpoint resolves agent code/ID and surfaces active status, verified name, office/role type, and explicit anti-impersonation notice payload.
+  - [x] Suspended or deactivated agents are excluded from active directory listings and flagged invalid if looked up directly.
 - **Out of scope:** In-app chat, appointment booking, GPS auto-matching (`Future`).
 - **Dependencies:** Task 22.
 - **Relevant existing implementation or files:** `src/routes/customer.js`, `src/routes/agent.js` (new), `src/db/schema.js`.
@@ -235,7 +235,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 > **Milestone Stop Point:** Upon completing Tasks 24–26, **STOP and obtain Lyna's review and approval** before starting Merchant Payment flows.
 
 #### Task 24: Fixed Top-Up Presets & Agent Cash-Receipt Recording (Pending, Non-Spendable)
-- **Status:** `Ready for Grooming / Active Blendinar v1`
+- **Status:** `Completed (Blendinar v1 — Milestone 4)` *(verified on `next-product`: `drizzle/0009_huge_bloodscream.sql`, `tests/agent-topup-pending.test.js` (`4` tests), `19` test files / `214` passed, `npm run build` passed)*
 - **Goal:** Implement admin-configurable fixed cash top-up presets (`[1,000; 2,000; 5,000; 10,000; 20,000]` DZD per `O-04 Delegated`) and the Agent cash-collection endpoint creating **Pending (Not Yet Spendable)** top-up records subject to Agent Cash Exposure Limits (`50k`/`250k` DZD), Customer Wallet Cap (`Spendable + Pending + NewTopUp <= 200,000 DZD`), and Passport MRZ KYC gate (`O-02 Confirmed`).
 - **In plain words:** When a passport-verified customer hands `5,000 DZD` cash to an agent, the agent records it and the customer immediately sees `5,000 DZD Pending (Not yet spendable)` in their own app—without letting anyone spend it before the agent delivers the cash to Admin, and preventing wallet caps from ever being exceeded at release time.
 - **Product plan rules & requirements:** `_docs/plan.md` `R5-B`, `R7-C`, `R8-B`, Scenarios `2`–`3`, Checks `17`–`19`, `O-02` (`Confirmed`), `O-04` (`Delegated`), `O-05` (`Confirmed`).
@@ -243,10 +243,10 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - *Happy path (Scenarios 2 & 3):* Passport-verified customer Amira (`Spendable: 0, Pending: 0`) hands `5,000 DZD` (selected from `[1k, 2k, 5k, 10k, 20k]` presets) to active Agent `AG-014` (`exposure: 0 / 250,000 DZD`). Agent records `5,000 DZD` top-up -> creates `top_ups` row (`status: pending_hand_in`, `amount: 500000` centimes), raises Agent's unconfirmed exposure by `5,000 DZD`, leaves Amira's `Spendable Balance = 0 DZD` and shows `Pending Top-Ups = 5,000 DZD` with Agent `AG-014` details. Amira tries to pay `2,000 DZD` -> rejected `400 Insufficient spendable balance`.
   - *Failure:* Non-preset amount (`3,500 DZD` or `0` or `-1,000`) -> `400`; unverified-passport customer (`passport_verified = false`) or suspended customer -> `400`/`403`; top-up pushing customer `Spendable + Pending + NewTopUp > 200,000 DZD` -> `400`; top-up exceeding Agent Cash Exposure Limit (`50k`/`250k` DZD) -> `400`; Agent topping up themselves or non-customer account -> `400`; concurrent `Promise.all` top-ups exceeding Agent Cash Exposure Limit -> `SELECT ... FOR UPDATE` allows only up to cap.
 - **Acceptance criteria:**
-  - [ ] Forward-only migration creates `top_ups` (`pending_hand_in`, `confirmed`, `shortage_hold`, `disputed`, `voided` as approved) and `platform_config` preset/limit settings.
-  - [ ] Validates `amountDinars` against integer centimes, `Math.floor(Number.MAX_SAFE_INTEGER / 100)`, and centralized active preset list (`400` otherwise).
-  - [ ] Atomically locks Agent profile/exposure row and Customer wallet (`SELECT ... FOR UPDATE`), verifies `passport_verified = true`, active status, `currentExposure + amount <= exposureLimit` (`50k`/`250k`), and `Spendable + Pending + NewTopUp <= 200,000 DZD`, records `pending_hand_in` top-up, and increments `A_collected_valid` / `T_pending` without modifying Spendable Balance (`0` spendable credit).
-  - [ ] Customer balance endpoint returns **separate** `spendableBalanceDinars`, `pendingTopUpsDinars` (with pending items & agent identity), and `lockedRefundBalanceDinars` (never merged).
+  - [x] Forward-only migration creates `top_ups` (`pending_hand_in`, `confirmed`, `shortage_hold`, `disputed`, `voided` as approved) and `platform_config` preset/limit settings.
+  - [x] Validates `amountDinars` against integer centimes, `Math.floor(Number.MAX_SAFE_INTEGER / 100)`, and centralized active preset list (`400` otherwise).
+  - [x] Atomically locks Agent profile/exposure row and Customer wallet (`SELECT ... FOR UPDATE`), verifies `passport_verified = true`, active status, `currentExposure + amount <= exposureLimit` (`50k`/`250k`), and `Spendable + Pending + NewTopUp <= 200,000 DZD`, records `pending_hand_in` top-up, and increments `A_collected_valid` / `T_pending` without modifying Spendable Balance (`0` spendable credit).
+  - [x] Customer balance endpoint returns **separate** `spendableBalanceDinars`, `pendingTopUpsDinars` (with pending items & agent identity), and `lockedRefundBalanceDinars` (never merged).
 - **Out of scope:** Custom arbitrary amounts (`Future`); Option A / Option C instant float top-ups (`Future`); Admin hand-in release (Task 25).
 - **Dependencies:** Task 16, Task 20, Task 22, Task 23.
 - **Relevant existing implementation or files:** `src/db/schema.js`, `src/services/wallet.js`, `src/routes/customer.js`, new `src/services/topup.js` & `src/routes/agent.js`.
@@ -256,7 +256,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 - **Open owner decisions:** `None` (`O-02`, `O-04`, `O-05` all resolved).
 
 #### Task 25: Agent Cash Hand-In Submission & Admin Hand-In Confirmation (Option B Release)
-- **Status:** `Blocked on Owner Decision (Section 5.6 Conservation Approval)` *(also depends on Task 24)*
+- **Status:** `Completed (Blendinar v1 — Milestone 4)` *(Section 5.6 Confirmed by Lyna; verified on `next-product`: `drizzle/0010_overconfident_quicksilver.sql`, `tests/handin-release.test.js` (`3` tests), `19` test files / `214` passed, `npm run build` passed)*
 - **Goal:** Implement Option B Agent cash hand-in submission and Admin hand-in confirmation so customer Spendable Balances are credited **only** inside an atomic, row-locked PostgreSQL transaction when Admin confirms receiving the physical cash.
 - **In plain words:** The only way spendable digital money enters Blendinar: an employee Agent hands physical cash to Admin, Admin clicks confirm in the system, and the waiting customers' Pending Top-Ups immediately unlock into Spendable Balance.
 - **Product plan rules & requirements:** `_docs/plan.md` `R8-B`, Section `5.6`, Scenario `4`, Check `20`, `O-04` (`Delegated` resolved).
@@ -264,21 +264,21 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - *Happy path (Scenario 4):* Agent `AG-014` submits a hand-in batch containing Amira's `5,000 DZD` pending top-up. Admin confirms `5,000 DZD` received -> inside one `SELECT ... FOR UPDATE` transaction, hand-in and top-up transition `pending_hand_in -> confirmed`, Amira's Spendable Balance increases from `0` to `5,000 DZD`, `Pending Top-Ups` drops to `0`, Agent cash exposure drops by `5,000 DZD`, and immutable ledger row is appended.
   - *Failure:* Agent or customer tries to confirm hand-in -> `403`. Two Admins simultaneously submit confirmation for the same batch (`Promise.all`) -> **exactly one** succeeds (`200`), the second rejects cleanly (`400`/`409`), Amira receives `5,000 DZD` once only. Simulated crash via `_testFailureAfterBalanceUpdate` rolls back everything cleanly.
 - **Acceptance criteria:**
-  - [ ] Forward-only migration creates `cash_hand_ins` table linking Agent, Admin confirmer, expected vs. confirmed centime amounts, status, and linked `top_ups`.
-  - [ ] Admin confirmation uses deterministic `SELECT ... FOR UPDATE` ordering across hand-in, linked top-ups, agent exposure, and customer wallets.
-  - [ ] Transitions linked `top_ups` to `confirmed`, credits customer Spendable Balance, lowers Agent unconfirmed exposure, and appends immutable `transactions` ledger entries.
-  - [ ] Re-verifies `Spendable <= 200,000 DZD` cap inside the lock (`O-04 Delegated` — prevented at recording time too).
-  - [ ] Concurrent double-confirm (`Promise.all`) and `_testFailureAfterBalanceUpdate` rollback tests pass cleanly; Part 1 & Part 2 conservation holds.
+  - [x] Forward-only migration creates `cash_hand_ins` table linking Agent, Admin confirmer, expected vs. confirmed centime amounts, status, and linked `top_ups`.
+  - [x] Admin confirmation uses deterministic `SELECT ... FOR UPDATE` ordering across hand-in, linked top-ups, agent exposure, and customer wallets.
+  - [x] Transitions linked `top_ups` to `confirmed`, credits customer Spendable Balance, lowers Agent unconfirmed exposure, and appends immutable `transactions` ledger entries.
+  - [x] Re-verifies `Spendable <= 200,000 DZD` cap inside the lock (`O-04 Delegated` — prevented at recording time too).
+  - [x] Concurrent double-confirm (`Promise.all`) and `_testFailureAfterBalanceUpdate` rollback tests pass cleanly; Part 1 & Part 2 conservation holds.
 - **Out of scope:** Cash shortage allocation rules (Task 26); Agent commissions/payroll (`Confirmed` out of scope).
 - **Dependencies:** Task 24, formal Lyna approval of `_docs/plan.md` Section 5.6 conservation model.
 - **Relevant existing implementation or files:** `src/db/schema.js`, `src/routes/admin.js`, `src/routes/agent.js`, `src/services/wallet.js`, `src/services/topup.js`.
 - **Constraints:** Strict `admin`-only confirmation (`403` for `agent`/`merchant`/`customer`); append-only ledger; forward-only migrations.
 - **Documentation & diagrams to update:** `docs/02-data-model-and-ledger.md`, `docs/03-concurrency-and-idempotency.md` (Option B confirmation sequence diagram).
 - **Testing expectations:** Real-DB tests for single & multi-customer release, `Promise.all` double hand-in confirmation race, `_testFailureAfterBalanceUpdate` rollback, `403` non-admin checks, two-part conservation assertion, and full `npm test` pass.
-- **Open owner decisions:** Formal Lyna sign-off on `_docs/plan.md` **Section 5.6** (Two-Part Financial Conservation Invariant). *(`O-04` resolved as `Delegated`.)*
+- **Open owner decisions:** `None` (Section 5.6 `Confirmed` by Lyna; `O-04` resolved as `Delegated`).
 
 #### Task 26: Hand-In Cash Shortages (`shortage_hold` Batch Hold), Discrepancy Audit Records & Risk Flags (`O-05`)
-- **Status:** `Ready for Grooming / Active Blendinar v1` *(depends on Task 25)*
+- **Status:** `Completed (Blendinar v1 — Milestone 4)` *(verified on `next-product`: `drizzle/0011_lucky_venus.sql`, `tests/handin-shortage.test.js` (`2` tests), `19` test files / `214` passed, `npm run build` passed)*
 - **Goal:** Handle Agent cash hand-in discrepancies (when physical cash delivered is less than recorded collections) by placing **the entire short batch into `shortage_hold` with zero ambiguous top-ups released** until Admin explicitly reconciles cash-backed receipts (`O-05 Confirmed`), recording immutable shortage audits, and raising **informational-only** risk flags (never automated bans).
 - **In plain words:** If an agent collected `15,000 DZD` from three customers but only hands in `10,000 DZD`, Blendinar holds the entire batch in `shortage_hold` and releases zero ambiguous top-ups until an Admin investigates and specifies which customer receipts are cash-backed—preventing favoritism or unbacked money creation.
 - **Product plan rules & requirements:** `_docs/plan.md` `R8-B`, Section `5.6`, Section `6.4` Scenario `5`, Check `21`, `O-05` (`Confirmed`).
@@ -286,10 +286,10 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - *Happy path / Shortage (Scenario 5):* Agent collected `15,000 DZD` (`3 × 5,000 DZD`) and hands in `10,000 DZD`. Admin enters `10,000 DZD` actual cash received -> system records `5,000 DZD` shortage, places the **entire 3-top-up batch into `shortage_hold`** with `0 DZD` released to any customer yet, creates an informational risk flag for Admin review, and preserves `A_collected_valid = T_pending + H_confirmed`. Later, Admin reconciles and releases verified cash-backed receipts explicitly.
   - *Failure:* Admin submitting negative cash received or cash exceeding expected batch without explicit resolution workflow -> `400`; automated check attempting to auto-ban Agent/Customer -> prohibited (`Confirmed`: flags only, Admin decides).
 - **Acceptance criteria:**
-  - [ ] Hand-in reconciliation records `expected_amount`, `received_amount`, and `shortage_amount` in integer centimes, rejecting negative/invalid inputs (`400`).
-  - [ ] On any shortage (`received_amount < expected_amount`), transitions the **entire batch and all linked top-ups to `shortage_hold`** and credits **`0` spendable Dinars** (`O-05 Confirmed`), preserving Part 1 & Part 2 conservation.
-  - [ ] Generates **informational risk flags** (shortages, overdue un-handed-in cash, unusually high exposure) visible in Admin audit queue — **never** automatically suspending/banning users.
-  - [ ] Admin explicit shortage-reconciliation endpoint releases only explicitly confirmed cash-backed receipts (`<= received_amount`) and preserves append-only financial truth.
+  - [x] Hand-in reconciliation records `expected_amount`, `received_amount`, and `shortage_amount` in integer centimes, rejecting negative/invalid inputs (`400`).
+  - [x] On any shortage (`received_amount < expected_amount`), transitions the **entire batch and all linked top-ups to `shortage_hold`** and credits **`0` spendable Dinars** (`O-05 Confirmed`), preserving Part 1 & Part 2 conservation.
+  - [x] Generates **informational risk flags** (shortages, overdue un-handed-in cash, unusually high exposure) visible in Admin audit queue — **never** automatically suspending/banning users.
+  - [x] Admin explicit shortage-reconciliation endpoint releases only explicitly confirmed cash-backed receipts (`<= received_amount`) and preserves append-only financial truth.
 - **Out of scope:** Automated AI/ML fraud scoring (`Dropped`); Agent employment/payroll deductions (`Confirmed` excluded).
 - **Dependencies:** Task 25.
 - **Relevant existing implementation or files:** `src/services/topup.js`, `src/routes/admin.js`, `src/db/schema.js`.

@@ -81,9 +81,9 @@ stateDiagram-v2
 
 ---
 
-## 5. Blendinar v1 Concurrency Sequences & State Machines *(Planned in `_docs/tasks.md`)*
+## 5. Blendinar v1 Concurrency Sequences & State Machines *(Section 5.1 Implemented in Tasks 24–26; Remaining Planned in `_docs/tasks.md`)*
 
-### 5.1 Option B Top-Up & Admin Hand-In State Machine + Double-Confirm Protection
+### 5.1 Option B Top-Up & Admin Hand-In State Machine + Double-Confirm Protection (`Tasks 24–26` Implemented)
 
 ```mermaid
 stateDiagram-v2

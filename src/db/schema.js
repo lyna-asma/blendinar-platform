@@ -1,5 +1,16 @@
 import crypto from 'node:crypto';
-import { pgTable, serial, text, timestamp, boolean, bigint, integer, check, unique } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  boolean,
+  bigint,
+  integer,
+  jsonb,
+  check,
+  unique,
+} from 'drizzle-orm/pg-core';
 // typesafe way is to use the sql tag to write raw SQL expressions, which can be used in check constraints and other places where you need to write raw SQL.
 import { sql } from 'drizzle-orm';
 
@@ -175,6 +186,199 @@ export const idempotencyKeys = pgTable(
     ),
   ]
 );
+
+export const offices = pgTable(
+  'offices',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    address: text('address').notNull(),
+    city: text('city'),
+    openingHours: text('opening_hours').notNull(),
+    contactInfo: text('contact_info').notNull(),
+    cashExposureLimitCentimes: bigint('cash_exposure_limit_centimes', { mode: 'number' })
+      .notNull()
+      .default(25000000),
+    refundPettyFloatBalance: bigint('refund_petty_float_balance', { mode: 'number' })
+      .notNull()
+      .default(0),
+    active: boolean('active').notNull().default(true),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check('office_exposure_limit_positive', sql`${table.cashExposureLimitCentimes} > 0`),
+    check('office_refund_petty_float_non_negative', sql`${table.refundPettyFloatBalance} >= 0`),
+  ]
+);
+
+export const agentProfiles = pgTable(
+  'agent_profiles',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    agentType: text('agent_type', { enum: ['fixed_office', 'individual'] }).notNull(),
+    officeId: integer('office_id').references(() => offices.id, { onDelete: 'set null' }),
+    verificationCode: text('verification_code').notNull().unique(),
+    areaOrAddress: text('area_or_address').notNull(),
+    openingHours: text('opening_hours').notNull(),
+    contactInfo: text('contact_info').notNull(),
+    cashExposureLimitCentimes: bigint('cash_exposure_limit_centimes', { mode: 'number' }).notNull(),
+    currentExposureCentimes: bigint('current_exposure_centimes', { mode: 'number' })
+      .notNull()
+      .default(0),
+    active: boolean('active').notNull().default(true),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check('agent_exposure_limit_positive', sql`${table.cashExposureLimitCentimes} > 0`),
+    check('agent_current_exposure_non_negative', sql`${table.currentExposureCentimes} >= 0`),
+  ]
+);
+
+export const platformConfig = pgTable(
+  'platform_config',
+  {
+    id: serial('id').primaryKey(),
+    configKey: text('config_key').notNull().unique().default('default'),
+    topUpPresetsDinars: jsonb('top_up_presets_dinars')
+      .notNull()
+      .default([1000, 2000, 5000, 10000, 20000]),
+    customerMaxBalanceCentimes: bigint('customer_max_balance_centimes', { mode: 'number' })
+      .notNull()
+      .default(20000000),
+    customerTxLimitCentimes: bigint('customer_tx_limit_centimes', { mode: 'number' })
+      .notNull()
+      .default(5000000),
+    customerDailyLimitCentimes: bigint('customer_daily_limit_centimes', { mode: 'number' })
+      .notNull()
+      .default(10000000),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check('config_max_balance_positive', sql`${table.customerMaxBalanceCentimes} > 0`),
+    check('config_tx_limit_positive', sql`${table.customerTxLimitCentimes} > 0`),
+    check('config_daily_limit_positive', sql`${table.customerDailyLimitCentimes} > 0`),
+  ]
+);
+
+export const cashHandIns = pgTable(
+  'cash_hand_ins',
+  {
+    id: serial('id').primaryKey(),
+    agentId: integer('agent_id')
+      .notNull()
+      .references(() => users.id),
+    officeId: integer('office_id').references(() => offices.id, { onDelete: 'set null' }),
+    expectedAmountCentimes: bigint('expected_amount_centimes', { mode: 'number' }).notNull(),
+    confirmedAmountCentimes: bigint('confirmed_amount_centimes', { mode: 'number' }),
+    shortageAmountCentimes: bigint('shortage_amount_centimes', { mode: 'number' })
+      .notNull()
+      .default(0),
+    status: text('status', {
+      enum: ['submitted', 'confirmed', 'shortage_hold', 'reconciled'],
+    })
+      .notNull()
+      .default('submitted'),
+    confirmedByAdminId: integer('confirmed_by_admin_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    notes: text('notes'),
+    submittedAt: timestamp('submitted_at').defaultNow().notNull(),
+    confirmedAt: timestamp('confirmed_at'),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check('hand_in_expected_positive', sql`${table.expectedAmountCentimes} > 0`),
+    check(
+      'hand_in_confirmed_non_negative',
+      sql`${table.confirmedAmountCentimes} IS NULL OR ${table.confirmedAmountCentimes} >= 0`
+    ),
+    check('hand_in_shortage_non_negative', sql`${table.shortageAmountCentimes} >= 0`),
+  ]
+);
+
+export const topUps = pgTable(
+  'top_ups',
+  {
+    id: serial('id').primaryKey(),
+    customerId: integer('customer_id')
+      .notNull()
+      .references(() => users.id),
+    agentId: integer('agent_id')
+      .notNull()
+      .references(() => users.id),
+    officeId: integer('office_id').references(() => offices.id, { onDelete: 'set null' }),
+    amountCentimes: bigint('amount_centimes', { mode: 'number' }).notNull(),
+    status: text('status', {
+      enum: ['pending_hand_in', 'confirmed', 'shortage_hold', 'disputed', 'voided'],
+    })
+      .notNull()
+      .default('pending_hand_in'),
+    handInId: integer('hand_in_id').references(() => cashHandIns.id, { onDelete: 'set null' }),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check('top_up_amount_positive', sql`${table.amountCentimes} > 0`),
+  ]
+);
+
+export const shortageAudits = pgTable(
+  'shortage_audits',
+  {
+    id: serial('id').primaryKey(),
+    handInId: integer('hand_in_id')
+      .notNull()
+      .references(() => cashHandIns.id),
+    agentId: integer('agent_id')
+      .notNull()
+      .references(() => users.id),
+    adminId: integer('admin_id')
+      .notNull()
+      .references(() => users.id),
+    eventType: text('event_type', {
+      enum: ['shortage_recorded', 'shortage_reconciled'],
+    }).notNull(),
+    expectedAmountCentimes: bigint('expected_amount_centimes', { mode: 'number' }).notNull(),
+    receivedAmountCentimes: bigint('received_amount_centimes', { mode: 'number' }).notNull(),
+    shortageAmountCentimes: bigint('shortage_amount_centimes', { mode: 'number' }).notNull(),
+    confirmedTopUpIds: jsonb('confirmed_top_up_ids').notNull().default([]),
+    disputedTopUpIds: jsonb('disputed_top_up_ids').notNull().default([]),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check('shortage_audit_expected_positive', sql`${table.expectedAmountCentimes} > 0`),
+    check('shortage_audit_received_non_negative', sql`${table.receivedAmountCentimes} >= 0`),
+    check('shortage_audit_shortage_non_negative', sql`${table.shortageAmountCentimes} >= 0`),
+  ]
+);
+
+export const riskFlags = pgTable('risk_flags', {
+  id: serial('id').primaryKey(),
+  flagType: text('flag_type', {
+    enum: ['cash_shortage', 'overdue_hand_in', 'high_exposure'],
+  }).notNull(),
+  severity: text('severity', { enum: ['info', 'warning', 'high'] })
+    .notNull()
+    .default('warning'),
+  agentId: integer('agent_id').references(() => users.id, { onDelete: 'set null' }),
+  handInId: integer('hand_in_id').references(() => cashHandIns.id, { onDelete: 'set null' }),
+  message: text('message').notNull(),
+  informationalOnly: boolean('informational_only').notNull().default(true),
+  acknowledged: boolean('acknowledged').notNull().default(false),
+  acknowledgedByAdminId: integer('acknowledged_by_admin_id').references(() => users.id, {
+    onDelete: 'set null',
+  }),
+  acknowledgedAt: timestamp('acknowledged_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
 
 
 

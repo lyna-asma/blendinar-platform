@@ -2,7 +2,7 @@
 
 ## 1. Automated Testing: Proving Everything Against Real PostgreSQL
 
-Rather than mocking the database, Blendinar runs all **14 test files** in [`tests/`](../tests/) (**195 automated tests** covering Cohort Baseline v0 + Tasks 16–21 on `next-product`; **10 test files, 137 tests** in Cohort Baseline v0 on `main`) against a **real PostgreSQL 16 database** via **Vitest** and **Supertest** (`npm test` -> `vitest run --no-file-parallelism`).
+Rather than mocking the database, Blendinar runs all **19 test files** in [`tests/`](../tests/) (**214 automated tests** covering Cohort Baseline v0 + Tasks 16–26 on `next-product`; **10 test files, 137 tests** in Cohort Baseline v0 on `main`) against a **real PostgreSQL 16 database** via **Vitest** and **Supertest** (`npm test` -> `vitest run --no-file-parallelism`).
 
 | Test File | Cohort v0 (`main`) | Active (`next-product`) | What It Proves Today |
 | :--- | :---: | :---: | :--- |
@@ -13,6 +13,11 @@ Rather than mocking the database, Blendinar runs all **14 test files** in [`test
 | `tests/auth-recovery.test.js` | 0 | 7 | `O-01` optional verified-phone OTP (`send-otp`, `verify-phone`), `recover-password/request`, `recover-password`, cross-user isolation, `Promise.all` races & wallet preservation (Task 19). |
 | `tests/passport-kyc.test.js` | 0 | 18 | Pure ICAO TD3 MRZ check-digit/date/name unit checks (`8` unit tests) + Step 1/Step 2/Admin KYC flows, `Promise.all` races, Stage 3 eligibility, 4-role RBAC & `DEMO_MODE` secrecy (`10` real-DB tests, Task 20). |
 | `tests/account-status.test.js` | 0 | 14 | Task 21 (`O-03`) live `requireAuth` DB status check, Read-Only `GET` allowlist & headers, `403 Account suspended` pre-password/idempotency-replay block, Admin suspend/reactivate/audits, concurrency & balance conservation. |
+| `tests/agent-office.test.js` | 0 | 6 | Task 22 (`O-04`) Fixed-Location Offices (`250k` cap), Individual Agents (`50k` cap), `0` exposure init (`isPrepaidFloat: false`, zero wallet row), status toggles, and 4-role RBAC (`401`/`403`). |
+| `tests/agent-directory.test.js` | 0 | 4 | Task 23 customer Agent & Office Directory (`GET /api/customer/agents/directory`) and in-app verification (`GET /api/customer/agents/verify/:identifier`) with inactive/suspended exclusion and anti-impersonation notice. |
+| `tests/agent-topup-pending.test.js` | 0 | 4 | Task 24 (`O-04`) fixed top-up presets (`[1k..20k]` DZD), `pending_hand_in` recording (`0` spendable credit), payment block against pending funds, `200k` customer wallet cap, and `Promise.all` `50k` agent exposure race. |
+| `tests/handin-release.test.js` | 0 | 3 | Task 25 Option B agent hand-in submission, Admin atomic confirmation releasing Spendable Balance, `Promise.all` double-confirm race, `_testFailureAfterBalanceUpdate` rollback, and Two-Part Conservation. |
+| `tests/handin-shortage.test.js` | 0 | 2 | Task 26 (`O-05`) Scenario 5 (`15,000` vs `10,000` DZD) `shortage_hold` batch hold (`0` ambiguous release), explicit Admin reconciliation (`<= received_amount`), `shortage_audits`, informational `risk_flags` (`80%` exposure & shortage), and Two-Part Conservation. |
 | `tests/rbac.test.js` | 15 | 15 | Missing/invalid token `401`, role/resource isolation `403`, and env-explicit admin seeding (`seedAdmin`). |
 | `tests/wallet-ledger.test.js` | 18 | 18 | Zero-balance initialization, centime math, and private chronological customer ledger. |
 | `tests/admin-load.test.js` | 23 | 24 | Admin loading funds into a shop, input boundaries, `MAX_SAFE_DINARS` overflow guard (Task 16), and crash-rollback proof. |
@@ -20,7 +25,7 @@ Rather than mocking the database, Blendinar runs all **14 test files** in [`test
 | `tests/payment.test.js` | 23 | 24 | 5-min payment codes, password checks, expiration, `MAX_SAFE_DINARS` overflow guard (Task 16), and rollback proof. |
 | `tests/payment-concurrency.test.js` | 3 | 11 | Dual simultaneous `800 DA` race, conservation, and Task 16 scoped `(user_id, endpoint, key)` idempotency, password-before-replay, `409` mismatch & advisory-lock race proofs. |
 | `tests/security-hardening.test.js` | 0 | 7 | Task 18 fail-fast production `JWT_SECRET` enforcement (`getJwtSecret`, `requireAuth`, `startServer`) and env-only `seedAdmin` hardening. |
-| **Total Tests** | **137 (10 files)** | **195 (14 files)** | **All suites configured with `--no-file-parallelism` (`_docs/testing-guidelines.md`)** |
+| **Total Tests** | **137 (10 files)** | **214 (19 files)** | **All suites configured with `--no-file-parallelism` (`_docs/testing-guidelines.md`)** |
 
 ### Crash-Simulation Testing (**Fault Injection**)
 To prove mid-transaction failures never leave half-finished money movements:
@@ -57,7 +62,7 @@ GitHub Actions runs on pushes and pull requests to both **`main`** and **`next-p
 1. Starts PostgreSQL 16 with healthchecks.
 2. Runs `npm ci`.
 3. Applies migrations (`npx drizzle-kit migrate`).
-4. Runs the full real-DB suite (`npm test` — **14 test files / 195 automated tests** on `next-product`; **10 files / 137 tests** in Cohort Baseline v0 on `main`).
+4. Runs the full real-DB suite (`npm test` — **19 test files / 214 automated tests** on `next-product`; **10 files / 137 tests** in Cohort Baseline v0 on `main`).
 5. Verifies the Vite production frontend build (`npm run build`).
 
 ---
@@ -84,11 +89,11 @@ flowchart LR
 
 ## 5. Current Baseline vs. Blendinar v1 Roadmap
 
-The Cohort Baseline v0 backend, concurrency proof, Docker packaging, and CI pipeline on `main` are verified (**10 test files, 137 tests**). On **`next-product`**, **Milestone 1 (`Tasks 16–18`)** and **Milestone 2 (`Tasks 19–21`: Email-First Auth & `O-01` Recovery, Two-Step Hybrid Passport KYC, and Live Account Suspension & Read-Only Mode)** are complete and verified (**14 test files, 195 passing automated tests**), while remaining Blendinar v1 work continues across **Milestones 3–9** documented in [`_docs/plan.md`](../_docs/plan.md) and [`_docs/tasks.md`](../_docs/tasks.md):
+The Cohort Baseline v0 backend, concurrency proof, Docker packaging, and CI pipeline on `main` are verified (**10 test files, 137 tests**). On **`next-product`**, **Milestones 1–4 (`Tasks 16–26`)** are complete and verified (**19 test files, 214 passing automated tests**), while remaining Blendinar v1 work continues across **Milestones 5–9** documented in [`_docs/plan.md`](../_docs/plan.md) and [`_docs/tasks.md`](../_docs/tasks.md):
 1. **M1 (`Complete`):** Scoped idempotency `(user_id, endpoint, key)` + auth-before-replay + overflow guard (`Task 16`, **Completed**), `next-product` CI (`Task 17`, **Completed**), and fail-fast secret/seed hardening & simulated-money branding (`Task 18`, **Completed**).
-2. **M2 (`Complete`):** Email-first auth + simulated email OTP + optional verified-phone backup recovery (`Task 19`, **Completed**), two-step hybrid passport verification (`Task 20`, **Completed**), and live account suspension preserving balances & Read-Only Mode (`Task 21`, **Implemented & verified**).
-3. **M3:** Employee `agent` role, Fixed-Location Offices vs. Individual Agents, Cash Exposure Limits (`Task 22`), and customer Agent Directory + in-app verification (`Task 23`).
-4. **M4 (`[Stop Point]`):** Option B fixed-preset pending top-ups (`Task 24`), Admin hand-in release (`Task 25`), and shortage/discrepancy audit flags (`Task 26`).
+2. **M2 (`Complete`):** Email-first auth + simulated email OTP + optional verified-phone backup recovery (`Task 19`, **Completed**), two-step hybrid passport verification (`Task 20`, **Completed**), and live account suspension preserving balances & Read-Only Mode (`Task 21`, **Completed**).
+3. **M3 (`Complete`):** Employee `agent` role, Fixed-Location Offices vs. Individual Agents, Cash Exposure Limits (`Task 22`, **Completed**), and customer Agent Directory + in-app verification (`Task 23`, **Completed**).
+4. **M4 (`Complete — [Stop Point]`):** Option B fixed-preset pending top-ups (`Task 24`, **Completed**), Admin hand-in release (`Task 25`, **Completed**), and shortage/discrepancy audit flags (`Task 26`, **Completed**).
 5. **M5:** External merchant website/CCP onboarding & manual verification (`Task 12 / Task 27`), API keys & Hosted Checkout session backend (`Task 28`).
 6. **M6 (`[Stop Point]`):** Hosted Checkout payment with configurable merchant fee & `0` customer fee (`Task 29`) and centralized limits (`Task 8`).
 7. **M7 (`[Stop Point]`):** Daily Merchant CCP Payout batches, Admin simulated settlement & exception states (`Task 30`).

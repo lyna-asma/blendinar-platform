@@ -185,7 +185,7 @@ export async function inspectPaymentRequest(code, dbClient = db) {
 export async function confirmPaymentRequest({
   code,
   customerUserId,
-  password,
+  password, 
   idempotencyKey = null,
   endpoint = 'POST /api/customer/payment-requests/:code/confirm',
   _testFailureAfterBalanceUpdate = false,

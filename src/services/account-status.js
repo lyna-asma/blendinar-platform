@@ -2,6 +2,7 @@ import { eq, asc, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { users, accountStatusAudits } from '../db/schema.js';
 import { getCustomerBalance } from './wallet.js';
+import { getCustomerPendingTopUpsSummary } from './topup.js';
 
 export const SUSPENSION_NOTICE =
   'Account suspended (Read-Only Mode). Existing balances and transaction history are preserved; financial and state-changing actions are disabled pending Admin review.';
@@ -169,6 +170,7 @@ export async function getCustomerProfile(userId, dbClient = db) {
   const [user] = await dbClient.select().from(users).where(eq(users.id, userId)).limit(1);
   if (!user) throw statusError('User not found', 404);
   const balance = await getCustomerBalance(userId, dbClient);
+  const pendingSummary = await getCustomerPendingTopUpsSummary(userId, dbClient);
   const suspended = user.status === 'suspended';
   return {
     id: user.id,
@@ -193,8 +195,9 @@ export async function getCustomerProfile(userId, dbClient = db) {
       : null,
     spendableBalanceDinars: balance.balanceDinars,
     spendableBalanceCentimes: balance.balanceCentimes,
-    pendingTopUpsDinars: 0,
-    pendingTopUpsCentimes: 0,
+    pendingTopUpsDinars: pendingSummary.pendingTopUpsDinars,
+    pendingTopUpsCentimes: pendingSummary.pendingTopUpsCentimes,
+    pendingTopUps: pendingSummary.pendingTopUps,
     lockedRefundBalanceDinars: 0,
     lockedRefundBalanceCentimes: 0,
   };

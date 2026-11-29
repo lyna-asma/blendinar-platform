@@ -1,6 +1,6 @@
 # 01 — System Architecture & Layered Design
 
-## 1. The Big Picture: A "Layered Monolith" (`next-product`: Baseline v0 + Tasks 16–21)
+## 1. The Big Picture: A "Layered Monolith" (`next-product`: Baseline v0 + Tasks 16–26)
 
 This codebase is structured as a **Modular Layered Monolith**:
 * **Monolith** means the entire backend runs inside **one single Node.js program** rather than separate microservices.
@@ -30,6 +30,8 @@ flowchart TD
         OtpSvc["otp.js (Simulated email/phone OTP & DEMO_MODE guard)"]
         PassportSvc["passport-mrz.js & kyc.js (ICAO TD3 MRZ pre-scan & Step 2 KYC)"]
         AcctSvc["account-status.js (Suspend, reactivate, audits & Read-Only profile)"]
+        AgentSvc["agent.js (Offices, agents, 50k/250k exposure caps, directory & verify)"]
+        TopUpSvc["topup.js & handin.js (Presets, pending top-ups, Option B hand-ins & shortages)"]
         WalletSvc["wallet.js (Balances, history, wallet init, shop load/top-up)"]
         PaySvc["payment.js (6-char payment codes & confirmation)"]
         ValSvc["validation.js (Whole-DZD & MAX_SAFE_DINARS checks)"]
@@ -37,7 +39,7 @@ flowchart TD
 
     subgraph Data_Layer ["Layer 4: Database (src/db/) — Permanent Storage"]
         Drizzle["Drizzle ORM (Translates JS to SQL)"]
-        Schema["schema.js (8 tables: users + passport_verifications + account_status_audits + CHECK constraints)"]
+        Schema["schema.js (15 tables: users, offices, agent_profiles, top_ups, cash_hand_ins, etc.)"]
         PG[("PostgreSQL 16 Database")]
     end
 
@@ -81,8 +83,8 @@ flowchart TD
 ### What Each Layer Does Today (`src/`)
 1. **Routes (`src/routes/`):** Receive HTTP requests, extract parameters/headers, delegate work to Services, and map errors to clean HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`).
 2. **Middleware (`src/middleware/auth.js`):** Security checkpoints verifying signed **JWTs** (*JSON Web Tokens*) and live PostgreSQL `users.status` via `requireAuth` (enforcing Read-Only `GET` allowlist vs. `403 Account suspended`) plus role permissions via `requireRole`.
-3. **Services (`src/services/`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP & `DEMO_MODE` guard (`otp.js`), two-step hybrid ICAO TD3 passport KYC (`passport-mrz.js`, `kyc.js`), live account suspension, reactivation, immutable status audits & Read-Only profile (`account-status.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`, `payment.js`).
-4. **Database (`src/db/`):** Uses **Drizzle ORM** (*Object-Relational Mapper*) and `pg` connection pooling (`src/db/index.js`) over PostgreSQL 16 (`src/db/schema.js`, `8` tables).
+3. **Services (`src/services/`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP & `DEMO_MODE` guard (`otp.js`), two-step hybrid ICAO TD3 passport KYC (`passport-mrz.js`, `kyc.js`), live account suspension, reactivation, immutable status audits & Read-Only profile (`account-status.js`), Fixed-Location Offices, employee agents, `50k`/`250k` exposure caps, customer Agent Directory & in-app verification (`agent.js`), Option B fixed-preset pending top-ups, Admin hand-in release, `shortage_hold` reconciliation & informational risk flags (`topup.js`, `handin.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`, `payment.js`).
+4. **Database (`src/db/`):** Uses **Drizzle ORM** (*Object-Relational Mapper*) and `pg` connection pooling (`src/db/index.js`) over PostgreSQL 16 (`src/db/schema.js`, `15` tables).
 
 ---
 
@@ -100,7 +102,7 @@ flowchart TD
 
 ---
 
-## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–21)
+## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–26)
 
 | URL | Method | Access Today | Current Behavior |
 | :--- | :--- | :--- | :--- |
@@ -120,9 +122,27 @@ flowchart TD
 | `/api/customer/payment-requests/:code/confirm` | `POST` | `customer` | Password-confirms payment with scoped `(user_id, endpoint, key)` idempotency + `request_hash` (Task 16); rejects suspended customers `403 Account suspended` ahead of password & idempotency replay (Task 21). |
 | `/api/customer/kyc/passport` | `GET` | `customer` | Returns customer KYC status, `topUpEligible`, and masked verification summary (no hash/MRZ/passport number/photos, Task 20; allowed in Read-Only Mode, Task 21). |
 | `/api/customer/kyc/passport/precheck` | `POST` | `customer` | Step 1 ICAO TD3 2-line MRZ pre-scan: check digits, expiry, name match, unique SHA-256 `(country:number)` hash (`201` -> `prechecked_pending_agent` / `pending_admin_review`; `200` on `passport_rejected` resubmission, Task 20). |
+| `/api/customer/agents/directory` | `GET` | `customer` | Returns active Fixed-Location Offices and active non-suspended employee Agents with public contact/hours/location and anti-impersonation notice (Task 23). |
+| `/api/customer/agents/verify/:identifier` | `GET` | `customer` | Verifies an agent by `verificationCode` or `agentId` inside the logged-in customer app; flags inactive/suspended agents as unselectable (`valid: false`, Task 23). |
 | `/api/agent/kyc/customers/:userId` | `GET` | `agent`, `admin` | Displays customer profile and masked pre-checked passport summary side-by-side (`verification: null` when unverified, Task 20). |
 | `/api/agent/kyc/customers/:userId/decision` | `POST` | `agent`, `admin` | Step 2 physical passport Approve/Reject (zero manual passport entry; `403` if `agent` tries `pending_admin_review`; emits `DEMO_MODE`-safe notification, Task 20). |
 | `/api/agent/top-ups/check-eligibility` | `POST` | `agent`, `admin` | Stage 3 top-up gate by `{ customerId }` or `{ customerEmail }`: returns `200 eligible: true` only when active, email-verified, `passport_verified`, and unexpired (`403` otherwise, Task 20). |
+| `/api/agent/profile` | `GET` | `agent` | Returns employee agent profile, assigned Fixed-Location Office (if `fixed_office`), `verificationCode`, and unconfirmed Cash Exposure Limit (`50k`/`250k` DZD; explicitly `isPrepaidFloat: false`, Task 22). |
+| `/api/agent/top-ups/presets` | `GET` | `agent`, `admin` | Returns active fixed cash top-up presets (`[1000, 2000, 5000, 10000, 20000]` DZD, Task 24). |
+| `/api/agent/top-ups` | `GET`, `POST` | `agent`, `admin` | Lists agent-recorded top-ups or records a fixed-preset customer cash top-up as `pending_hand_in` (`0` spendable credit, `O-04` exposure & `200k` wallet caps enforced, Task 24). |
+| `/api/agent/hand-ins` | `GET`, `POST` | `agent`, `admin` | Lists or submits `pending_hand_in` top-ups as a cash hand-in batch for Admin confirmation (Task 25). |
+| `/api/admin/hand-ins` | `GET` | `admin` | Lists submitted/confirmed cash hand-in batches (optional `?status=`, Task 25). |
+| `/api/admin/hand-ins/:handInId/confirm` | `POST` | `admin` | Atomically confirms Option B cash hand-in (`confirmed` when exact, or `shortage_hold` for entire batch with `0` Dinars released on any shortage, Tasks 25–26). |
+| `/api/admin/hand-ins/:handInId/reconcile-shortage` | `POST` | `admin` | Explicitly reconciles a `shortage_hold` batch, releasing only cash-backed receipts (`<= received_amount`) and marking remaining items `disputed` (`O-05`, Task 26). |
+| `/api/admin/shortage-audits` | `GET` | `admin` | Lists immutable cash shortage & reconciliation audit records (Task 26). |
+| `/api/admin/risk-flags` | `GET` | `admin` | Lists informational-only risk flags (`cash_shortage`, `high_exposure`, `overdue_hand_in`; never auto-bans, Task 26). |
+| `/api/admin/risk-flags/:flagId/acknowledge` | `POST` | `admin` | Marks an informational risk flag acknowledged by Admin (Task 26). |
+| `/api/customer/top-ups` | `GET` | `customer` | Returns customer's Option B top-ups (`pending_hand_in` vs `confirmed`) with agent identity (Task 24). |
+| `/api/admin/config/top-up-presets` | `GET`, `PUT` | `admin` | Views or updates centralized active fixed cash top-up presets (Task 24). |
+| `/api/admin/offices` | `GET`, `POST` | `admin` | Lists or creates Fixed-Location Offices ("Partner Points") with default `250,000 DZD` cash exposure limit (`O-04`, Task 22). |
+| `/api/admin/offices/:officeId` | `PATCH` | `admin` | Updates Fixed-Location Office details, active flag, or cash exposure limit (Task 22). |
+| `/api/admin/agents` | `GET`, `POST` | `admin` | Lists or onboards employee `agent` accounts (`fixed_office` or `individual`, `50k`/`250k` DZD caps, zero spendable wallet created, Task 22). |
+| `/api/admin/agents/:agentId` | `PATCH` | `admin` | Updates agent active status, exposure limit (`>= currentExposure`), office assignment, or directory info (Task 22). |
 | `/api/admin/kyc/reviews` | `GET` | `admin` | Lists passport KYC reviews filtered by `?status=` (defaults to `pending_admin_review`; supports `prechecked_pending_agent`, `verified`, `passport_rejected`, `all`, Task 20). |
 | `/api/admin/kyc/customers/:userId/review` | `POST` | `admin` | Admin Approve/Reject across `pending_admin_review`, `prechecked_pending_agent`, and `passport_rejected` (`verified` -> `409`, `unverified_passport` -> `400`, Task 20). |
 | `/api/admin/users/:userId/suspend` | `POST` | `admin` | Suspends a non-admin account with mandatory non-blank `reason` under `SELECT ... FOR UPDATE`, preserving balances/ledger and appending an `account_status_audits` row (`inFlightHeldForReview: true`, Task 21). |
@@ -132,7 +152,7 @@ flowchart TD
 | `/api/merchant/top-up` | `POST` | `merchant` | Credits customer wallet from shop balance (Cohort v0 model; enforces Task 20 KYC gate when `kyc_status != 'unverified_passport'` and rejects suspended merchant/customer `403 Account suspended`; replaced in M4). |
 | `/api/admin/shops/:merchantId/load` | `POST` | `admin` | Loads new simulated funds into a shop wallet (Cohort v0; replaced in M4). |
 
-*(Implemented & verified test coverage on `next-product`: **14 test files / 195 automated tests** across Cohort Baseline v0 + Tasks 16–21.)*
+*(Implemented & verified test coverage on `next-product`: **19 test files / 214 automated tests** across Cohort Baseline v0 + Tasks 16–26.)*
 
 ---
 
@@ -142,9 +162,9 @@ Services attach `.statusCode` (`400`, `401`, `403`, `404`, `409`) to domain erro
 
 ---
 
-## 5. Blendinar v1 Target Architecture Evolution *(Tasks 16–21 Implemented; Tasks 22–35 Planned)*
+## 5. Blendinar v1 Target Architecture Evolution *(Tasks 16–26 Implemented; Tasks 27–35 Planned)*
 
-As [`_docs/tasks.md`](../_docs/tasks.md) Milestones 1–9 are implemented on the `next-product` branch (`Tasks 16–21` implemented; `Tasks 22–35` remaining), the layered monolith expands cleanly while keeping the same 4-layer separation:
+As [`_docs/tasks.md`](../_docs/tasks.md) Milestones 1–9 are implemented on the `next-product` branch (`Tasks 16–26` implemented; `Tasks 27–35` remaining), the layered monolith expands cleanly while keeping the same 4-layer separation:
 
 ### Key Architectural Additions in Blendinar v1
 1. **4-Role & Live-Status Middleware (`src/middleware/`):**

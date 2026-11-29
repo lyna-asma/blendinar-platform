@@ -4,6 +4,8 @@ import { getCustomerBalance, getCustomerTransactions } from '../services/wallet.
 import { inspectPaymentRequest, confirmPaymentRequest } from '../services/payment.js';
 import { getCustomerKycSummary, submitPassportMrzPrecheck } from '../services/kyc.js';
 import { getCustomerProfile, SUSPENSION_NOTICE } from '../services/account-status.js';
+import { getCustomerAgentDirectory, verifyAgentInApp } from '../services/agent.js';
+import { getCustomerPendingTopUpsSummary, getCustomerTopUps } from '../services/topup.js';
 
 const router = Router();
 
@@ -18,6 +20,7 @@ router.use(requireRole('customer'));
 router.get('/balance', async (req, res) => {
   try {
     const balance = await getCustomerBalance(req.user.id);
+    const pendingSummary = await getCustomerPendingTopUpsSummary(req.user.id);
     // here we check if the user is suspended and if so, we return a read-only balance response with additional suspension information
     if (req.user.status === 'suspended') {
       return res.status(200).json({
@@ -25,8 +28,9 @@ router.get('/balance', async (req, res) => {
         ...balance,
         spendableBalanceDinars: balance.balanceDinars,
         spendableBalanceCentimes: balance.balanceCentimes,
-        pendingTopUpsDinars: 0,
-        pendingTopUpsCentimes: 0,
+        pendingTopUpsDinars: pendingSummary.pendingTopUpsDinars,
+        pendingTopUpsCentimes: pendingSummary.pendingTopUpsCentimes,
+        pendingTopUps: pendingSummary.pendingTopUps,
         lockedRefundBalanceDinars: 0,
         lockedRefundBalanceCentimes: 0,
         status: 'suspended',
@@ -35,6 +39,18 @@ router.get('/balance', async (req, res) => {
         suspendedAt: req.user.suspendedAt ?? null,
         suspendedReason: req.user.suspendedReason ?? null,
         suspensionNotice: SUSPENSION_NOTICE,
+      });
+    }
+    if (pendingSummary.pendingTopUpsCentimes > 0 || req.query.detailed === 'true') {
+      return res.status(200).json({
+        ...balance,
+        spendableBalanceDinars: balance.balanceDinars,
+        spendableBalanceCentimes: balance.balanceCentimes,
+        pendingTopUpsDinars: pendingSummary.pendingTopUpsDinars,
+        pendingTopUpsCentimes: pendingSummary.pendingTopUpsCentimes,
+        pendingTopUps: pendingSummary.pendingTopUps,
+        lockedRefundBalanceDinars: 0,
+        lockedRefundBalanceCentimes: 0,
       });
     }
     return res.status(200).json(balance);
@@ -107,6 +123,8 @@ router.get('/payment-requests/:code', async (req, res) => {
  */
 router.post('/payment-requests/:code/confirm', async (req, res) => {
   try {
+    // what does this block do 
+    /*While your React frontend is one client you control, a payment platform's backend is often also called by mobile apps, Postman, or third-party integrations. Some older tools default to X-Idempotency-Key, while others put requestId in the JSON body. */
     const { code } = req.params;
     const { password, _testFailureAfterBalanceUpdate } = req.body || {};
     const idempotencyKey =
@@ -176,6 +194,57 @@ router.post('/kyc/passport/precheck', async (req, res) => {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Error processing passport MRZ precheck:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/customer/agents/directory
+ * Customer-facing active Agent & Fixed-Location Office directory (Task 23)
+ */
+router.get('/agents/directory', async (_req, res) => {
+  try {
+    const result = await getCustomerAgentDirectory();
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error fetching agent directory:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/customer/agents/verify/:identifier
+ * Authenticated in-app Agent Identity Verification by verificationCode or agent userId (Task 23)
+ */
+router.get('/agents/verify/:identifier', async (req, res) => {
+  try {
+    const result = await verifyAgentInApp(req.params.identifier);
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error verifying agent identity:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/customer/top-ups
+ * Returns customer's Option B cash top-ups (Pending vs Confirmed) with agent identity (Task 24)
+ */
+router.get('/top-ups', async (req, res) => {
+  try {
+    const result = await getCustomerTopUps(req.user.id);
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error fetching customer top-ups:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

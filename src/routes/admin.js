@@ -3,6 +3,23 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { adminLoadShopBalance } from '../services/wallet.js';
 import { suspendUser, reactivateUser, listStatusAudits } from '../services/account-status.js';
 import { listAdminKycReviews, reviewCustomerPassportKyc } from '../services/kyc.js';
+import {
+  createOffice,
+  listOffices,
+  updateOffice,
+  createAgentAccount,
+  listAgents,
+  updateAgentAccount,
+} from '../services/agent.js';
+import { getTopUpConfig, updateTopUpPresets } from '../services/topup.js';
+import {
+  listAdminHandIns,
+  confirmAdminHandIn,
+  reconcileShortageHandIn,
+  listShortageAudits,
+  listAdminRiskFlags,
+  acknowledgeRiskFlag,
+} from '../services/handin.js';
 
 const router = Router();
 
@@ -129,6 +146,146 @@ router.post(
 router.get(
   '/users/:userId/status-audits',
   statusHandler((req) => listStatusAudits({ targetUserId: req.params.userId }), 'status audits')
+);
+
+function agentRouteHandler(fn, label, successStatus = 200) {
+  return async (req, res) => {
+    try {
+      const result = await fn(req);
+      return res.status(successStatus).json(result);
+    } catch (error) {
+      if (error.statusCode) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      console.error('Error in admin agent/office route (' + label + '):', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  };
+}
+
+/** POST /api/admin/offices (Task 22, O-04) */
+router.post('/offices', agentRouteHandler((req) => createOffice(req.body || {}), 'create office', 201));
+
+/** GET /api/admin/offices (Task 22) */
+router.get('/offices', agentRouteHandler(() => listOffices(), 'list offices'));
+
+/** PATCH /api/admin/offices/:officeId (Task 22) */
+router.patch(
+  '/offices/:officeId',
+  agentRouteHandler(
+    (req) => updateOffice(req.params.officeId, req.body || {}),
+    'update office'
+  )
+);
+
+/** POST /api/admin/agents (Task 22, O-04) */
+router.post(
+  '/agents',
+  agentRouteHandler((req) => createAgentAccount(req.body || {}), 'create agent', 201)
+);
+
+/** GET /api/admin/agents (Task 22) */
+router.get('/agents', agentRouteHandler(() => listAgents(), 'list agents'));
+
+/** PATCH /api/admin/agents/:agentId (Task 22) */
+router.patch(
+  '/agents/:agentId',
+  agentRouteHandler(
+    (req) => updateAgentAccount(req.params.agentId, req.body || {}),
+    'update agent'
+  )
+);
+
+/** GET /api/admin/config/top-up-presets (Task 24, O-04) */
+router.get(
+  '/config/top-up-presets',
+  agentRouteHandler(() => getTopUpConfig(), 'get top-up presets')
+);
+
+/** PUT /api/admin/config/top-up-presets (Task 24, O-04) */
+router.put(
+  '/config/top-up-presets',
+  agentRouteHandler(
+    (req) => updateTopUpPresets({ presetsDinars: (req.body || {}).presetsDinars }),
+    'update top-up presets'
+  )
+);
+
+/** GET /api/admin/hand-ins (Task 25) */
+router.get(
+  '/hand-ins',
+  agentRouteHandler((req) => listAdminHandIns({ status: req.query.status }), 'list hand-ins')
+);
+
+/** POST /api/admin/hand-ins/:handInId/confirm (Task 25, Option B Release) */
+router.post(
+  '/hand-ins/:handInId/confirm',
+  agentRouteHandler(
+    (req) => {
+      const body = req.body || {};
+      return confirmAdminHandIn({
+        adminUserId: req.user.id,
+        handInId: req.params.handInId,
+        receivedAmountDinars: body.receivedAmountDinars,
+        notes: body.notes,
+        _testFailureAfterBalanceUpdate:
+          process.env.NODE_ENV !== 'production' ? Boolean(body._testFailureAfterBalanceUpdate) : false,
+      });
+    },
+    'confirm hand-in'
+  )
+);
+
+/** POST /api/admin/hand-ins/:handInId/reconcile-shortage (Task 26, O-05) */
+router.post(
+  '/hand-ins/:handInId/reconcile-shortage',
+  agentRouteHandler(
+    (req) => {
+      const body = req.body || {};
+      return reconcileShortageHandIn({
+        adminUserId: req.user.id,
+        handInId: req.params.handInId,
+        confirmedTopUpIds: body.confirmedTopUpIds,
+        notes: body.notes,
+      });
+    },
+    'reconcile shortage hand-in'
+  )
+);
+
+/** GET /api/admin/shortage-audits (Task 26) */
+router.get(
+  '/shortage-audits',
+  agentRouteHandler(
+    (req) => listShortageAudits({ handInId: req.query.handInId }),
+    'list shortage audits'
+  )
+);
+
+/** GET /api/admin/risk-flags (Task 26) */
+router.get(
+  '/risk-flags',
+  agentRouteHandler(
+    (req) =>
+      listAdminRiskFlags({
+        flagType: req.query.flagType,
+        acknowledged: req.query.acknowledged,
+      }),
+    'list risk flags'
+  )
+);
+
+/** POST /api/admin/risk-flags/:flagId/acknowledge (Task 26) */
+router.post(
+  '/risk-flags/:flagId/acknowledge',
+  agentRouteHandler(
+    (req) =>
+      acknowledgeRiskFlag({
+        adminUserId: req.user.id,
+        flagId: req.params.flagId,
+      }),
+    'acknowledge risk flag'
+  )
 );
 
 export default router;

@@ -304,11 +304,19 @@ The original Cohort Baseline rules are preserved verbatim below, with Blendinar 
 
 ---
 
-### 5.6 Proposed Financial Conservation Invariant (`Proposed — Awaiting Lyna's Approval`)
+### 5.6 Financial Conservation Invariant (`Confirmed — Approved by Lyna`)
 
-> **Approval Required:** This updated two-part conservation invariant adapts `R8` / Check 13 from Cohort v0 to Blendinar's Option B cash top-ups, merchant fees, CCP payouts, and customer cash refunds. **It is `Proposed` and requires Lyna's explicit approval before implementation.**
+> **Approved:** This two-part conservation invariant adapts `R8` / Check 13 from Cohort v0 to Blendinar's Option B cash top-ups, merchant fees, CCP payouts, and customer cash refunds. Approved by Lyna (`Sec 5.6`).
 
 In plain English:
+- the sum of 6 buckets:
+
+Customer Spendable balances / 
+Customer Locked-for-Refund balances / 
+Unpaid Merchant Payable balances / 
+Blendinar's Accumulated 2% Transaction Fees / 
+Physical Cash Refunds already paid back to customers / 
+Daily CCP Payouts already settled to merchants
 - Under Option B, **spendable digital value enters the platform only when an Admin confirms an employee Agent's cash hand-in**.
 - Once confirmed, every digital Dinar must remain accounted for across six buckets: customer spendable balances, customer locked-for-refund balances, unpaid merchant payable balances, Blendinar's accumulated transaction fee account (`2%` Stream 2), physical cash refunds already paid out to customers, and simulated CCP payouts already settled to merchants.
 - Separately, **physical top-up cash collected by agents** (excluding invalid/voided receipts) must always equal **pending top-ups awaiting hand-in** plus **admin-confirmed hand-ins**.
@@ -749,7 +757,7 @@ The following items are **explicitly excluded from Blendinar v1**:
 | :--- | :---: | :--- | :--- |
 | **`O-07`** | **`Open`** | **Unverified vs. Verified Merchant Limits** | Newly registered merchants start `Unverified` until Admin checks their website/CCP manually. What transaction caps should apply before verification? **`Proposed` Default:** Limit `Unverified` merchants to `5,000 DZD` max per payment and `20,000 DZD` daily volume (`Verified` merchants use customer caps up to `50,000 DZD`/tx). *(Alternative: `10,000 DZD`/tx & `50,000 DZD`/day, or blocking unverified merchants from accepting live payments at all.)* |
 | **`O-08`** | **`Open`** | **Daily CCP Payout Cutoff & Threshold** *(non-blocking for `M1`–`M4`)* | When should daily merchant CCP payout batches close, and should tiny payouts wait? **`Proposed` Default:** Daily cutoff at `00:00 Africa/Algiers (UTC+1)`, triggered manually by Admin (or daily batch job) with a `1,000 DZD` minimum payout threshold (smaller payable balances simply roll forward to the next day). *(Alternative: `0 DZD` minimum settling every positive balance daily.)* |
-| **`Sec 5.6`** | **`Proposed`** | **Two-Part Financial Conservation Formula** | Formal owner sign-off on the **Section 5.6** two-part conservation equations ($C_{\text{spend}} + C_{\text{locked}} + M_{\text{payable}} + F_{\text{acc}} + R_{\text{paid}} + P_{\text{settled}} = H_{\text{confirmed}}$ and $A_{\text{collected\_valid}} = T_{\text{pending}} + H_{\text{confirmed}}$) before Milestone 4 (`Task 25`) and Milestone 9 (`Tasks 33–34`) enter implementation (separate B2B `merchant_subscriptions` stay outside these equations). |
+| **`Sec 5.6`** | **`Confirmed`** | **Two-Part Financial Conservation Formula** | Formal owner sign-off by Lyna on the **Section 5.6** two-part conservation equations ($C_{\text{spend}} + C_{\text{locked}} + M_{\text{payable}} + F_{\text{acc}} + R_{\text{paid}} + P_{\text{settled}} = H_{\text{confirmed}}$ and $A_{\text{collected\_valid}} = T_{\text{pending}} + H_{\text{confirmed}}$); separate B2B `merchant_subscriptions` stay outside these equations. |
 
 ### 10.3 Unverified Assumptions (`Unverified` — Do Not Treat as Facts)
 

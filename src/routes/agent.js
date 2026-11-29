@@ -5,12 +5,36 @@ import {
   getAgentCustomerKycDetails,
   reviewCustomerPassportKyc,
 } from '../services/kyc.js';
+import { getAgentOwnProfile } from '../services/agent.js';
+import {
+  getTopUpConfig,
+  getAgentTopUps,
+  recordAgentCashTopUp,
+} from '../services/topup.js';
+import { submitAgentHandIn, listAgentHandIns } from '../services/handin.js';
 
 const router = Router();
 
 // Protect all agent routes: must be authenticated and have role 'agent' or 'admin'
 router.use(requireAuth);
 router.use(requireRole('agent', 'admin'));
+
+/**
+ * GET /api/agent/profile
+ * Authenticated Agent self-profile, assigned office, and Cash Exposure Limit (not a prepaid float)
+ */
+router.get('/profile', async (req, res) => {
+  try {
+    const result = await getAgentOwnProfile(req.user.id);
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error fetching agent profile:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 /**
  * GET /api/agent/kyc/customers/:userId
@@ -75,6 +99,105 @@ router.post('/top-ups/check-eligibility', async (req, res) => {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Error checking customer top-up eligibility:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/agent/top-ups/presets
+ * Returns active fixed cash top-up presets (O-04)
+ */
+router.get('/top-ups/presets', async (_req, res) => {
+  try {
+    const result = await getTopUpConfig();
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error fetching top-up presets:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/agent/top-ups
+ * Returns agent's recorded top-ups and current cash exposure summary
+ */
+router.get('/top-ups', async (req, res) => {
+  try {
+    const result = await getAgentTopUps(req.user.id);
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error listing agent top-ups:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/agent/top-ups
+ * Option B: Record a fixed-preset customer cash top-up as Pending (Not Yet Spendable)
+ */
+router.post('/top-ups', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await recordAgentCashTopUp({
+      agentUserId: req.user.id,
+      customerId: body.customerId,
+      customerEmail: body.customerEmail,
+      amountDinars: body.amountDinars,
+      amount: body.amount,
+      notes: body.notes,
+      body,
+    });
+    return res.status(201).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error recording agent cash top-up:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/agent/hand-ins
+ * List agent's submitted cash hand-in batches (Task 25)
+ */
+router.get('/hand-ins', async (req, res) => {
+  try {
+    const result = await listAgentHandIns(req.user.id);
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error listing agent hand-ins:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/agent/hand-ins
+ * Submit pending_hand_in top-ups as a cash hand-in batch for Admin confirmation (Task 25)
+ */
+router.post('/hand-ins', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await submitAgentHandIn({
+      agentUserId: req.user.id,
+      topUpIds: body.topUpIds,
+      notes: body.notes,
+    });
+    return res.status(201).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error submitting agent hand-in:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
