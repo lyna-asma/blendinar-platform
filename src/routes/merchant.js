@@ -16,6 +16,7 @@ import {
   extractMerchantApiCredentials,
   createCheckoutSession,
 } from '../services/checkout.js';
+import { getMerchantPayoutHistory } from '../services/payout.js';
 
 const router = Router();
 
@@ -169,6 +170,18 @@ router.delete(
   merchantRouteHandler(
     (req) => revokeMerchantApiKey({ merchantUserId: req.user.id, keyId: req.params.keyId }),
     'delete api key'
+  )
+);
+
+/**
+ * GET /api/merchant/payouts
+ * Retrieve isolated Merchant CCP Payout History & current unpaid payable balance (Task 30, R13)
+ */
+router.get(
+  '/payouts',
+  merchantRouteHandler(
+    (req) => getMerchantPayoutHistory({ merchantUserId: req.user.id }),
+    'get merchant payouts'
   )
 );
 

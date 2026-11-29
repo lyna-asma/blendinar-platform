@@ -31,6 +31,15 @@ import {
   updatePlatformLimitsConfig,
   listConfigAudits,
 } from '../services/config.js';
+import {
+  prepareDailyPayoutBatch,
+  listAdminPayoutBatches,
+  getAdminPayoutBatchDetail,
+  settlePayoutBatch,
+  settleMerchantPayout,
+  transitionMerchantPayoutStatus,
+  listPayoutAudits,
+} from '../services/payout.js';
 
 const router = Router();
 
@@ -383,6 +392,112 @@ router.put(
 router.get(
   '/config/audits',
   agentRouteHandler(() => listConfigAudits(), 'list config audits')
+);
+
+/** POST /api/admin/payout-batches/prepare (Task 30, R13, O-08 Confirmed) */
+router.post('/payout-batches/prepare', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await prepareDailyPayoutBatch({
+      adminUserId: req.user.id,
+      cutoffKey: body.cutoffKey,
+      cutoffDate: body.cutoffDate,
+      mode: body.mode,
+      isWeeklySweep: Boolean(body.isWeeklySweep),
+    });
+    return res.status(result.alreadyPrepared ? 200 : 201).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error preparing daily CCP payout batch:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/** GET /api/admin/payout-batches (Task 30) */
+router.get(
+  '/payout-batches',
+  agentRouteHandler(() => listAdminPayoutBatches(), 'list payout batches')
+);
+
+/** GET /api/admin/payout-batches/:batchId (Task 30) */
+router.get(
+  '/payout-batches/:batchId',
+  agentRouteHandler(
+    (req) => getAdminPayoutBatchDetail({ batchId: req.params.batchId }),
+    'get payout batch detail'
+  )
+);
+
+/** POST /api/admin/payout-batches/:batchId/settle (Task 30) */
+router.post(
+  '/payout-batches/:batchId/settle',
+  agentRouteHandler(
+    (req) => {
+      const body = req.body || {};
+      return settlePayoutBatch({
+        adminUserId: req.user.id,
+        batchId: req.params.batchId,
+        reason: body.reason,
+        _testFailureAfterBalanceUpdate:
+          process.env.NODE_ENV !== 'production'
+            ? Boolean(body._testFailureAfterBalanceUpdate)
+            : false,
+      });
+    },
+    'settle payout batch'
+  )
+);
+
+/** POST /api/admin/payouts/:payoutId/settle (Task 30) */
+router.post(
+  '/payouts/:payoutId/settle',
+  agentRouteHandler(
+    (req) => {
+      const body = req.body || {};
+      return settleMerchantPayout({
+        adminUserId: req.user.id,
+        payoutId: req.params.payoutId,
+        reason: body.reason,
+        _testFailureAfterBalanceUpdate:
+          process.env.NODE_ENV !== 'production'
+            ? Boolean(body._testFailureAfterBalanceUpdate)
+            : false,
+      });
+    },
+    'settle merchant payout'
+  )
+);
+
+/** POST /api/admin/payouts/:payoutId/status (Task 30 Exception States: delayed, failed, disputed, reversed) */
+router.post(
+  '/payouts/:payoutId/status',
+  agentRouteHandler(
+    (req) => {
+      const body = req.body || {};
+      return transitionMerchantPayoutStatus({
+        adminUserId: req.user.id,
+        payoutId: req.params.payoutId,
+        status: body.status,
+        reason: body.reason,
+        _testFailureAfterBalanceUpdate:
+          process.env.NODE_ENV !== 'production'
+            ? Boolean(body._testFailureAfterBalanceUpdate)
+            : false,
+      });
+    },
+    'transition merchant payout status'
+  )
+);
+
+/** GET /api/admin/payouts/:payoutId/audits (Task 30) */
+router.get(
+  '/payouts/:payoutId/audits',
+  agentRouteHandler(
+    (req) => listPayoutAudits({ payoutId: req.params.payoutId }),
+    'list payout audits'
+  )
 );
 
 export default router;

@@ -83,8 +83,8 @@ flowchart TD
 ### What Each Layer Does Today (`src/`)
 1. **Routes (`src/routes/`):** Receive HTTP requests, extract parameters/headers, delegate work to Services, and map errors to clean HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`).
 2. **Middleware (`src/middleware/auth.js`):** Security checkpoints verifying signed **JWTs** (*JSON Web Tokens*) and live PostgreSQL `users.status` via `requireAuth` (enforcing Read-Only `GET` allowlist vs. `403 Account suspended`) plus role permissions via `requireRole`.
-3. **Services (`src/services/` & `src/config/limits.js`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP & `DEMO_MODE` guard (`otp.js`), two-step hybrid ICAO TD3 passport KYC (`passport-mrz.js`, `kyc.js`), live account suspension, reactivation, immutable status audits & Read-Only profile (`account-status.js`), Fixed-Location Offices, employee agents, `50k`/`250k` exposure caps, customer Agent Directory & in-app verification (`agent.js`), Option B fixed-preset pending top-ups, Admin hand-in release, `shortage_hold` reconciliation & informational risk flags (`topup.js`, `handin.js`), external merchant website/CCP onboarding, manual verification (`O-07` starting the 30-day subscription clock on verification), Stream 1 B2B subscriptions (`O-06b`) & isolated merchant history (`merchant.js`), Merchant API keys/hashed secrets, Hosted Checkout sessions, password-confirmed Stream 2 `2%` (`200` bps) merchant fee split (`checkout.js`), centralized configurable limits & `Africa/Algiers` daily spend enforcement (`config.js`, `src/config/limits.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`, `payment.js`).
-4. **Database (`src/db/`):** Uses **Drizzle ORM** (*Object-Relational Mapper*) and `pg` connection pooling (`src/db/index.js`) over PostgreSQL 16 (`src/db/schema.js`, `21` tables).
+3. **Services (`src/services/` & `src/config/limits.js`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP & `DEMO_MODE` guard (`otp.js`), two-step hybrid ICAO TD3 passport KYC (`passport-mrz.js`, `kyc.js`), live account suspension, reactivation, immutable status audits & Read-Only profile (`account-status.js`), Fixed-Location Offices, employee agents, `50k`/`250k` exposure caps, customer Agent Directory & in-app verification (`agent.js`), Option B fixed-preset pending top-ups, Admin hand-in release, `shortage_hold` reconciliation & informational risk flags (`topup.js`, `handin.js`), external merchant website/CCP onboarding, manual verification (`O-07` starting the 30-day subscription clock on verification), Stream 1 B2B subscriptions (`O-06b`) & isolated merchant history (`merchant.js`), Merchant API keys/hashed secrets, Hosted Checkout sessions, password-confirmed Stream 2 `2%` (`200` bps) merchant fee split (`checkout.js`), daily CCP payout batch preparation (`1,000 DZD` configurable minimum + closeout leftover), simulated settlement & `delayed`/`failed`/`disputed`/`reversed` state machine (`payout.js`), centralized configurable limits & `Africa/Algiers` daily spend enforcement (`config.js`, `src/config/limits.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`, `payment.js`).
+4. **Database (`src/db/`):** Uses **Drizzle ORM** (*Object-Relational Mapper*) and `pg` connection pooling (`src/db/index.js`) over PostgreSQL 16 (`src/db/schema.js`, `24` tables).
 
 ---
 
@@ -102,7 +102,7 @@ flowchart TD
 
 ---
 
-## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–29 & Task 8)
+## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–30 & Task 8)
 
 | URL | Method | Access Today | Current Behavior |
 | :--- | :--- | :--- | :--- |
@@ -163,11 +163,16 @@ flowchart TD
 | `/api/customer/checkout/:sessionId/confirm` | `POST` | `customer` | Password-confirmed Hosted Checkout payment: checks live suspension (`403`) & `bcrypt` password (`401`) **before** idempotency replay, enforces centralized `50k`/tx & `100k`/day `Africa/Algiers` limits (`Task 8`), deducts `grossAmount` (`0` customer fee), splits Stream 2 `2%` (`200` bps) fee into `Merchant Payable` (`gross - fee`) and `Blendinar Accumulated Fees` (`F_acc`), and appends immutable ledger history (Task 29). |
 | `/api/admin/config/limits` | `GET`, `PUT` | `admin` | Reads or updates centralized platform limits (`50k`/`100k`/`200k` customer caps, `0 DZD` unverified merchant cap `O-07`, `50k`/`250k` agent exposure caps, `[1k..20k]` presets, `200` bps merchant fee, `2,000 DZD` monthly subscription, `1,000 DZD` min payout) with immutable `config_audits` trail (Task 8). |
 | `/api/admin/config/audits` | `GET` | `admin` | Lists chronological centralized configuration change audit records (Task 8). |
+| `/api/admin/payout-batches/prepare` | `POST` | `admin` | Idempotently prepares the Daily CCP Payout Batch for `cutoffKey` (`00:00 Africa/Algiers UTC+1` default), including merchants with `payable >= minPayoutCentimes` (`1,000 DZD` default) or `> 0` on account closure (`O-08 Confirmed`, Task 30). |
+| `/api/admin/payout-batches`, `/api/admin/payout-batches/:batchId` | `GET` | `admin` | Lists daily CCP payout batches or inspects batch items & CCP snapshots (Task 30). |
+| `/api/admin/payout-batches/:batchId/settle`, `/api/admin/payouts/:payoutId/settle` | `POST` | `admin` | Atomically settles prepared/delayed CCP payouts (`Merchant Payable -> 0`, appends `'payout'` ledger row, increments `P_settled`, Task 30). |
+| `/api/admin/payouts/:payoutId/status`, `/api/admin/payouts/:payoutId/audits` | `POST`, `GET` | `admin` | Transitions payouts across `delayed`, `failed`, `disputed`, and `reversed` (append-only `'payout_reversal'` re-credit) and lists immutable payout audits (Task 30). |
+| `/api/merchant/payouts` | `GET` | `merchant` | Returns authenticated merchant's isolated CCP payout history and current unpaid payable balance (Task 30). |
 | `/api/merchant/payment-requests` | `POST` | `merchant` | Creates a 6-character single-use 5-minute payment code (`403 Account suspended` if merchant suspended; Cohort v0 compatibility). |
 | `/api/merchant/top-up` | `POST` | `merchant` | Credits customer wallet from shop balance (Cohort v0 model; enforces Task 20 KYC gate when `kyc_status != 'unverified_passport'` and rejects suspended merchant/customer `403 Account suspended`; replaced in M4). |
 | `/api/admin/shops/:merchantId/load` | `POST` | `admin` | Loads new simulated funds into a shop wallet (Cohort v0; replaced in M4). |
 
-*(Implemented & verified test coverage on `next-product`: **23 test files / 227 automated tests** across Cohort Baseline v0 + Milestones 1–6: `Tasks 16–29` & `Task 8`.)*
+*(Implemented & verified test coverage on `next-product`: **24 test files / 229 automated tests** across Cohort Baseline v0 + Milestones 1–7: `Tasks 16–30` & `Task 8`.)*
 
 ---
 

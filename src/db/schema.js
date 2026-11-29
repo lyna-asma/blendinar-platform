@@ -124,7 +124,18 @@ export const transactions = pgTable(
   {
     id: serial('id').primaryKey(),
     type: text('type', {
-      enum: ['admin_load', 'top_up', 'payment', 'transfer', 'reversal'],
+      enum: [
+        'admin_load',
+        'top_up',
+        'payment',
+        'transfer',
+        'reversal',
+        'payout',
+        'payout_reversal',
+        'refund_lock',
+        'refund_unlock',
+        'refund_payout',
+      ],
     }).notNull(),
     fromWalletId: integer('from_wallet_id').references(() => wallets.id),
     toWalletId: integer('to_wallet_id').references(() => wallets.id),
@@ -593,6 +604,122 @@ export const checkoutSessions = pgTable(
     check('checkout_session_net_non_negative', sql`${table.netAmountCentimes} >= 0`),
   ]
 );
+
+export const merchantPayoutBatches = pgTable(
+  'merchant_payout_batches',
+  {
+    id: serial('id').primaryKey(),
+    cutoffKey: text('cutoff_key').notNull().unique(),
+    payoutMode: text('payout_mode', {
+      enum: ['daily_min_threshold', 'smart_hybrid'],
+    })
+      .notNull()
+      .default('daily_min_threshold'),
+    minThresholdCentimes: bigint('min_threshold_centimes', { mode: 'number' })
+      .notNull()
+      .default(100000),
+    totalMerchantsCount: integer('total_merchants_count').notNull().default(0),
+    totalGrossCentimes: bigint('total_gross_centimes', { mode: 'number' })
+      .notNull()
+      .default(0),
+    totalFeeCentimes: bigint('total_fee_centimes', { mode: 'number' })
+      .notNull()
+      .default(0),
+    totalNetCentimes: bigint('total_net_centimes', { mode: 'number' })
+      .notNull()
+      .default(0),
+    status: text('status', {
+      enum: ['prepared', 'partially_settled', 'settled'],
+    })
+      .notNull()
+      .default('prepared'),
+    preparedByAdminId: integer('prepared_by_admin_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    settledAt: timestamp('settled_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check('payout_batch_min_threshold_non_negative', sql`${table.minThresholdCentimes} >= 0`),
+    check('payout_batch_total_gross_non_negative', sql`${table.totalGrossCentimes} >= 0`),
+    check('payout_batch_total_fee_non_negative', sql`${table.totalFeeCentimes} >= 0`),
+    check('payout_batch_total_net_non_negative', sql`${table.totalNetCentimes} >= 0`),
+  ]
+);
+
+export const merchantPayouts = pgTable(
+  'merchant_payouts',
+  {
+    id: serial('id').primaryKey(),
+    batchId: integer('batch_id')
+      .notNull()
+      .references(() => merchantPayoutBatches.id, { onDelete: 'cascade' }),
+    merchantId: integer('merchant_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    cutoffKey: text('cutoff_key').notNull(),
+    businessNameSnapshot: text('business_name_snapshot').notNull(),
+    ccpAccountSnapshot: text('ccp_account_snapshot').notNull(),
+    grossAmountCentimes: bigint('gross_amount_centimes', { mode: 'number' }).notNull(),
+    feeAmountCentimes: bigint('fee_amount_centimes', { mode: 'number' })
+      .notNull()
+      .default(0),
+    netAmountCentimes: bigint('net_amount_centimes', { mode: 'number' }).notNull(),
+    isCloseoutPayout: boolean('is_closeout_payout').notNull().default(false),
+    status: text('status', {
+      enum: ['prepared', 'settled', 'failed', 'reversed', 'disputed', 'delayed'],
+    })
+      .notNull()
+      .default('prepared'),
+    upToTransactionId: integer('up_to_transaction_id').references(() => transactions.id, {
+      onDelete: 'set null',
+    }),
+    settlementTransactionId: integer('settlement_transaction_id').references(
+      () => transactions.id,
+      { onDelete: 'set null' }
+    ),
+    reversalTransactionId: integer('reversal_transaction_id').references(
+      () => transactions.id,
+      { onDelete: 'set null' }
+    ),
+    settledByAdminId: integer('settled_by_admin_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    statusReason: text('status_reason'),
+    settledAt: timestamp('settled_at'),
+    reversedAt: timestamp('reversed_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    unique('merchant_payouts_merchant_cutoff_unique').on(table.merchantId, table.cutoffKey),
+    check('merchant_payout_gross_positive', sql`${table.grossAmountCentimes} > 0`),
+    check('merchant_payout_fee_non_negative', sql`${table.feeAmountCentimes} >= 0`),
+    check('merchant_payout_net_positive', sql`${table.netAmountCentimes} > 0`),
+    check(
+      'merchant_payout_gross_minus_fee_equals_net',
+      sql`${table.grossAmountCentimes} - ${table.feeAmountCentimes} = ${table.netAmountCentimes}`
+    ),
+  ]
+);
+
+export const merchantPayoutAudits = pgTable('merchant_payout_audits', {
+  id: serial('id').primaryKey(),
+  payoutId: integer('payout_id')
+    .notNull()
+    .references(() => merchantPayouts.id, { onDelete: 'cascade' }),
+  merchantId: integer('merchant_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  adminId: integer('admin_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  previousStatus: text('previous_status'),
+  newStatus: text('new_status').notNull(),
+  reason: text('reason'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
 
 
 

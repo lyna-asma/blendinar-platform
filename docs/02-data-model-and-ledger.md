@@ -1,8 +1,8 @@
 # 02 — Data Model, Ledger Design & Financial Invariants
 
-## 1. Currently Implemented Database Tables (`next-product`: Baseline v0 + Tasks 16–29 & Task 8)
+## 1. Currently Implemented Database Tables (`next-product`: Baseline v0 + Tasks 16–30 & Task 8)
 
-The current schema in [`src/db/schema.js`](../src/db/schema.js) defines **21 PostgreSQL tables** (`users`, `account_status_audits`, `passport_verifications`, `otp_codes`, `wallets`, `transactions`, `payment_requests`, `idempotency_keys`, `offices`, `agent_profiles`, `platform_config`, `config_audits`, `cash_hand_ins`, `top_ups`, `shortage_audits`, `risk_flags`, `merchant_profiles`, `merchant_subscriptions`, `merchant_audits`, `merchant_api_keys`, and `checkout_sessions`):
+The current schema in [`src/db/schema.js`](../src/db/schema.js) defines **24 PostgreSQL tables** (`users`, `account_status_audits`, `passport_verifications`, `otp_codes`, `wallets`, `transactions`, `payment_requests`, `idempotency_keys`, `offices`, `agent_profiles`, `platform_config`, `config_audits`, `cash_hand_ins`, `top_ups`, `shortage_audits`, `risk_flags`, `merchant_profiles`, `merchant_subscriptions`, `merchant_audits`, `merchant_api_keys`, `checkout_sessions`, `merchant_payout_batches`, `merchant_payouts`, and `merchant_payout_audits`):
 
 * **PK (Primary Key):** Unique ID number identifying each row.
 * **FK (Foreign Key):** Column pointing to a parent row in another table.
