@@ -33,7 +33,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 | **Task 5 (`#10`)** | Admin shop balance loading (`adminLoadShopBalance`) and crash-rollback proof. | **`Completed (Baseline v0)`** | **`Superseded in Blendinar v1 by Task 25`** (Option B cash hand-in confirmation; legacy code cleanly replaced on `next-product` per `O-12 Confirmed`). |
 | **Task 6 (`#11`)** | Merchant shop-float cash top-up (`merchantTopUp`) with `SELECT ... FOR UPDATE`. | **`Completed (Baseline v0)`** | **`Superseded in Blendinar v1 by Task 24`** (Employee Agent pending cash top-up; legacy code cleanly replaced on `next-product` per `O-12 Confirmed`). |
 | **Task 7 (`#12`)** | Merchant 5-minute 6-character payment code generation, lookup, and password confirmation. | **`Completed (Baseline v0)`** | **`Evolved in Blendinar v1 by Tasks 28 & 29`** (External Merchant Hosted Checkout + configurable `2%` merchant fee). |
-| **Task 8 (`#17`)** | Centralized limits (50k DA/tx, 100k DA/day, 200k DA max balance) in one central configuration file. | **`Planned` (Not yet built in `src/`)** | **`Aligned in Blendinar Milestone 6 (Task 8)`** (Customer & Agent caps resolved via `O-04 Delegated`; unverified merchant cap awaits `O-07`). |
+| **Task 8 (`#17`)** | Centralized limits (50k DA/tx, 100k DA/day, 200k DA max balance) in one central configuration file. | **`Planned` (Not yet built in `src/`)** | **`Aligned in Blendinar Milestone 6 (Task 8)`** (Customer & Agent caps resolved via `O-04 Delegated`; unverified merchant `0 DZD` live-payment block confirmed via `O-07 Confirmed`). |
 | **Task 9 (`#13`)** | Idempotency keys (`idempotency_keys`), deterministic row-lock ordering, dual-800-DA race, and 50-request stress suite. | **`Partially Completed (Baseline v0)`** *(payment confirmation idempotency & dual-800-DA race done; global `key` uniqueness & 50-req stress incomplete)* | **`Completed via Task 16`** *(scoped `(user_id, endpoint, key)` idempotency, payload hashing, auth-before-replay, `pg_advisory_xact_lock` race fix & overflow guard — **Done**)*; remaining 50-request Blendinar stress + two-part conservation suite tracked in **`Task 34`**. |
 | **Task 10 (`#14`)** | Customer-to-customer phone P2P transfer with recipient name preview. | **`Deferred / Future`** | **`Deferred / Future (Resolved via O-11 Delegated)`** — remains `Future` (excluded from v1). |
 | **Task 11 (`#15`)** | Admin erroneous-transaction reversal appending offsetting ledger rows. | **`Deferred / Future`** | **`Deferred / Future`** (explicitly distinct from v1 Customer Unused-Balance Cash Refunds in Tasks 31–32). |
@@ -321,7 +321,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 - **Constraints:** Forward-only migrations; validate external website URLs strictly against `http:`/`https:` (no `javascript:` XSS vectors); keep `merchant_subscriptions` strictly isolated from `wallets` (`CHECK >= 0`).
 - **Documentation & diagrams to update:** `docs/01-system-architecture.md`, `docs/02-data-model-and-ledger.md` (ERD `merchant_profiles`, `merchant_subscriptions`), `docs/04-security-auth-and-rbac.md`.
 - **Testing expectations:** Real-DB tests for required website/CCP validation, rejection of Instagram-only/invalid URLs, admin-only verification & subscription confirmation (`403` non-admin), `past_due` subscription preserving `merchant_payable_balance` untouched, merchant history isolation, and full `npm test` pass.
-- **Open owner decisions:** `None` for onboarding/verification/subscription (`O-06b` resolved: `Confirmed` two-stream separation, `Delegated` `2,000 DZD/month` configurable default; exact unverified transaction caps in Task 8 depend on `Open O-07`).
+- **Open owner decisions:** `None` (`O-06b` resolved: `Confirmed` two-stream separation, `Delegated` `2,000 DZD/month` configurable default; `O-07` `Confirmed`: `0 DZD` / live payments completely blocked for `Unverified` merchants until Admin verifies).
 
 #### Task 28: Merchant API Credentials, Active-Subscription Checkout Gate & Hosted Payment Page Backend
 - **Status:** `Ready for Grooming / Active Blendinar v1` *(depends on Task 12 / Task 27)*
@@ -373,24 +373,24 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 - **Open owner decisions:** `None` (`O-06` Confirmed `2%` / `200` bps Stream 2 transaction fee and `O-06b` Confirmed/Delegated Stream 1 B2B subscription separation).
 
 #### Task 8: Centralized & Admin-Configurable Limits Enforcement Across Customers, Unverified Merchants & Agents
-- **Status:** `Blocked on Owner Decision (Open O-07)` *(aligns baseline Task 8 / Issue `#17`)*
-- **Goal:** Create Blendinar's centralized limits configuration module (admin-configurable in DB/config) enforcing `O-04 Delegated` customer (`50k`/`100k`/`200k` DZD) and agent exposure (`50k`/`250k` DZD) limits alongside stricter `Unverified Merchant` payment limits (`Open O-07`) consistently across services.
-- **In plain words:** Puts all platform safety caps—customer spend/balance limits, stricter limits on unverified online stores, fixed cash top-up amounts, and agent cash caps—in one controlled place instead of scattered numbers.
-- **Product plan rules & requirements:** `_docs/plan.md` `R5`, `R5-B`, `R9-B`, Check `8`, `18`, `22`, `O-04` (`Delegated`), `Open O-07`.
+- **Status:** `Ready for Grooming / Active Blendinar v1` *(aligns baseline Task 8 / Issue `#17`; `O-04` & `O-07` resolved)*
+- **Goal:** Create Blendinar's centralized limits configuration module (admin-configurable in DB/config) enforcing `O-04 Delegated` customer (`50k`/`100k`/`200k` DZD) and agent exposure (`50k`/`250k` DZD) limits alongside the **`O-07 Confirmed` `0 DZD` live-payment block for `Unverified Merchants`** consistently across services.
+- **In plain words:** Puts all platform safety caps—customer spend/balance limits, blocking unverified online stores from taking live payments (`0 DZD` until Admin marks them Verified), fixed cash top-up amounts, and agent cash caps—in one controlled place instead of scattered numbers.
+- **Product plan rules & requirements:** `_docs/plan.md` `R5`, `R5-B`, `R9-B`, Check `8`, `18`, `22`, `O-04` (`Delegated`), `O-07` (`Confirmed`).
 - **User scenarios:**
-  - *Happy path:* Customer attempts `10,000 DZD` payment at a `Verified Merchant` within `50,000 DZD`/tx and `100,000 DZD`/day limits -> succeeds. An Admin updates unverified merchant per-payment cap -> immediately enforced on subsequent checkout creation/confirmation.
-  - *Failure:* Customer attempts payment exceeding `50,000 DZD`/tx or `100,000 DZD`/day (`O-04`), or checkout at an `Unverified Merchant` exceeding unverified cap (`O-07`) -> rejected `400` with explicit limit message and zero balance change.
+  - *Happy path:* Customer attempts `10,000 DZD` payment at a `Verified Merchant` within `50,000 DZD`/tx and `100,000 DZD`/day limits -> succeeds. An Admin updates customer or merchant limit settings -> immediately enforced on subsequent checkout creation/confirmation.
+  - *Failure:* Customer attempts payment exceeding `50,000 DZD`/tx or `100,000 DZD`/day (`O-04`), or checkout at an `Unverified Merchant` (`0 DZD` cap per `O-07 Confirmed`) -> rejected (`400`/`403`) with explicit limit/verification message and zero balance change.
 - **Acceptance criteria:**
-  - [ ] Centralized configuration module/table holds: fixed top-up presets `[1k, 2k, 5k, 10k, 20k]` DZD, customer limits (`50,000 DZD`/tx, `100,000 DZD`/day, `200,000 DZD` max balance), verified vs. unverified merchant limits (`O-07`), and `50,000 DZD` Individual vs. `250,000 DZD` Fixed-Office agent cash exposure limits.
+  - [ ] Centralized configuration module/table holds: fixed top-up presets `[1k, 2k, 5k, 10k, 20k]` DZD, customer limits (`50,000 DZD`/tx, `100,000 DZD`/day, `200,000 DZD` max balance), `Unverified Merchant` live-payment block (`0 DZD` default per `O-07 Confirmed`) vs. `Verified Merchant` limits, and `50,000 DZD` Individual vs. `250,000 DZD` Fixed-Office agent cash exposure limits.
   - [ ] Every top-up (`Spendable + Pending + NewTopUp <= 200,000`), hand-in confirmation, checkout creation, and payment confirmation checks active limits inside the locked transaction so concurrent requests cannot race past daily or max-balance caps.
-  - [ ] Only `admin` can view/update centralized limits (`403` for all other roles); invalid (`<= 0`, non-integer, overflow) config updates rejected `400`.
+  - [ ] Only `admin` can view/update centralized limits (`403` for all other roles); invalid (`< 0`, non-integer, overflow) config updates rejected `400`.
 - **Out of scope:** Per-customer bespoke limit tiers (`Future`).
-- **Dependencies:** Task 24, Task 25, Task 29, Lyna decision on `O-07`.
+- **Dependencies:** Task 24, Task 25, Task 29.
 - **Relevant existing implementation or files:** New `src/config/limits.js` / `src/services/config.js`, `src/services/topup.js`, `src/services/payment.js`, `src/routes/admin.js`.
-- **Constraints:** Never hardcode unapproved `O-07` values as `Confirmed`; enforce limits inside `FOR UPDATE` transactions to prevent daily-limit races.
+- **Constraints:** Enforce `O-07 Confirmed` (`0 DZD` / live payments blocked for `Unverified` merchants until verified) and `O-04` limits inside `FOR UPDATE` transactions to prevent daily-limit races.
 - **Documentation & diagrams to update:** `docs/01-system-architecture.md`, `docs/05-design-patterns-and-adrs.md` (centralized config ADR/pattern).
-- **Testing expectations:** Real-DB boundary tests (`limit`, `limit + 1`), concurrent daily-limit race (`Promise.all` two transactions each under daily limit whose sum exceeds daily limit -> exactly one succeeds), unverified vs. verified merchant cap tests, and full `npm test` pass.
-- **Open owner decisions:** **`O-07`** (Unverified vs. Verified merchant transaction caps — `O-04` customer & agent caps already resolved via `Delegated`).
+- **Testing expectations:** Real-DB boundary tests (`limit`, `limit + 1`), concurrent daily-limit race (`Promise.all` two transactions each under daily limit whose sum exceeds daily limit -> exactly one succeeds), unverified merchant `0 DZD` block vs. verified merchant cap tests, and full `npm test` pass.
+- **Open owner decisions:** `None` (`O-07 Confirmed`: Option C `0 DZD` / live payments completely blocked for `Unverified` merchants until Admin marks them `Verified`; `O-04` customer & agent caps resolved via `Delegated`).
 
 ---
 
@@ -398,26 +398,26 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 
 > **Milestone Stop Point:** Upon completing Task 30, **STOP and obtain Lyna's review and approval** before starting Customer Refunds.
 
-#### Task 30: Daily Merchant CCP Payout Batch Preparation, Admin Simulated Settlement & Exception States
-- **Status:** `Blocked on Owner Decision (Open O-08)`
-- **Goal:** Implement daily CCP payout batch preparation per eligible merchant (`gross - fees` payable balance + registered CCP details), Admin simulated payout settlement confirmation, merchant payout history, and explicit handling of `prepared`, `settled`, `failed`, `reversed`, `disputed`, and `delayed` payout states — ensuring already-earned Merchant Payable Balances still settle normally even if a merchant's separate B2B subscription (`O-06b`) is `past_due`.
-- **In plain words:** At the end of each day, Blendinar groups each merchant's unpaid earnings and CCP account info into a daily payout list; an Admin reviews and confirms the simulated CCP transfer so the merchant's unpaid balance resets to `0 DZD` and payout history shows it settled (even if the merchant's monthly B2B subscription later went past due—Blendinar never confiscates already-earned merchant payouts).
-- **Product plan rules & requirements:** `_docs/plan.md` `R6-B`, `R13`, Section `5.6`, Scenario `8`, Checks `28`–`29`, `O-06b` (`Confirmed` payable isolation), `O-08` (`Open`).
+#### Task 30: Weekly Merchant CCP Payout Batch Preparation, Admin Simulated Settlement & Exception States
+- **Status:** `Ready for Grooming / Active Blendinar v1` *(`O-08 Confirmed`: weekly payout cycle with `0 DZD` minimum threshold)*
+- **Goal:** Implement weekly CCP payout batch preparation per eligible merchant (`gross - fees` payable balance `> 0` + registered CCP details, with **`0 DZD` minimum threshold** per `O-08 Confirmed`), Admin simulated payout settlement confirmation, merchant payout history, and explicit handling of `prepared`, `settled`, `failed`, `reversed`, `disputed`, and `delayed` payout states — ensuring already-earned Merchant Payable Balances still settle normally even if a merchant is inactive or their separate B2B subscription (`O-06b`) is `past_due`.
+- **In plain words:** Each week, Blendinar groups each merchant's unpaid earnings (`> 0 DZD`, no minimum threshold) and CCP account info into a payout list; an Admin reviews and confirms the simulated CCP transfer so the merchant's unpaid balance resets to `0 DZD` and payout history shows it settled (even if the merchant is inactive or their monthly B2B subscription later went past due—Blendinar never confiscates already-earned merchant payouts).
+- **Product plan rules & requirements:** `_docs/plan.md` `R6-B`, `R13`, Section `5.6`, Scenario `8`, Checks `28`–`29`, `O-06b` (`Confirmed` payable isolation), `O-08` (`Confirmed`).
 - **User scenarios:**
-  - *Happy path (Scenario 8):* Merchant completes `5,000 + 2,000 + 3,000 = 10,000 DZD` gross sales (`200 DZD` at the `2%` confirmed default fee -> `9,800 DZD` Merchant Payable Balance). Daily payout preparation creates batch item (`status: prepared`, `netAmount: 9,800 DZD`, CCP account details). Admin confirms simulated CCP transfer -> batch item transitions `prepared -> settled`, Merchant Payable drops `9,800 -> 0 DZD`, `P_settled` rises `+9,800 DZD`, and Merchant views `9,800 DZD settled` in payout history. Even if `merchant_subscriptions` becomes `past_due`, this `9,800 DZD` settles normally.
-  - *Failure / Concurrency:* Two concurrent `Promise.all` batch-preparation or Admin settlement calls for the same cutoff window -> settled **at most once**, never negative or double-paid. Zero-balance or below-threshold (`O-08`) merchant excluded. Marking a prepared/attempted payout `failed`, `delayed`, or `disputed` preserves accurate Merchant Payable Balance without silent money loss.
+  - *Happy path (Scenario 8):* Merchant completes `5,000 + 2,000 + 3,000 = 10,000 DZD` gross sales (`200 DZD` at the `2%` confirmed default fee -> `9,800 DZD` Merchant Payable Balance). Weekly/cutoff payout preparation creates batch item (`status: prepared`, `netAmount: 9,800 DZD`, CCP account details; any positive payable balance `> 0` is included with `0 DZD` minimum threshold). Admin confirms simulated CCP transfer -> batch item transitions `prepared -> settled`, Merchant Payable drops `9,800 -> 0 DZD`, `P_settled` rises `+9,800 DZD`, and Merchant views `9,800 DZD settled` in payout history. Even if `merchant_subscriptions` becomes `past_due`, this `9,800 DZD` settles normally.
+  - *Failure / Concurrency:* Two concurrent `Promise.all` batch-preparation or Admin settlement calls for the same cutoff window -> settled **at most once**, never negative or double-paid. Zero-balance (`0 DZD`) merchant excluded (every positive balance `> 0` settles per `O-08 Confirmed`). Marking a prepared/attempted payout `failed`, `delayed`, or `disputed` preserves accurate Merchant Payable Balance without silent money loss.
 - **Acceptance criteria:**
   - [ ] Forward-only migration creates `merchant_payout_batches` / `merchant_payouts` tables storing cutoff key (preventing duplicate batch generation per merchant+cutoff), `gross_amount`, `fee_amount`, `net_amount` (`bigint` centimes), snapshot of CCP account details, and state (`prepared`, `settled`, `failed`, `reversed`, `disputed`, `delayed`).
-  - [ ] Preparation and Admin settlement execute inside `SELECT ... FOR UPDATE` transactions locking merchant payable row + payout row in ascending ID order, settling earned payables regardless of separate `merchant_subscriptions` status (`O-06b`).
+  - [ ] Preparation and Admin settlement execute inside `SELECT ... FOR UPDATE` transactions locking merchant payable row + payout row in ascending ID order, settling all positive earned payables (`> 0` centimes, `0 DZD` minimum threshold per `O-08 Confirmed`) regardless of separate `merchant_subscriptions` status (`O-06b`).
   - [ ] Admin confirmation of `settled` atomically debits Merchant Payable Balance (`CHECK >= 0`), increments `P_settled`, and appends immutable ledger transaction; `_testFailureAfterBalanceUpdate` rolls back cleanly.
   - [ ] Exception transitions (`failed`, `reversed`, `disputed`, `delayed`) follow explicit state-machine rules without losing payable funds or editing past ledger rows.
 - **Out of scope:** Real Algérie Poste CCP / BaridiMob / bank API calls (`Future`); B2B subscription fees (`merchant_subscriptions` sits outside customer conservation in Tasks 12/27–28).
-- **Dependencies:** Task 29, Lyna decision on `O-08`.
+- **Dependencies:** Task 29.
 - **Relevant existing implementation or files:** `src/db/schema.js`, `src/routes/admin.js`, `src/routes/merchant.js`, new `src/services/payout.js`.
 - **Constraints:** Forward-only migrations; integer centimes; simulated CCP notice retained; `admin`-only settlement (`403` for merchant/agent/customer); never deduct B2B subscription charges from `merchant_payable_balance` or violate `CHECK >= 0`.
 - **Documentation & diagrams to update:** `docs/01-system-architecture.md`, `docs/02-data-model-and-ledger.md` (payout ERD), `docs/03-concurrency-and-idempotency.md` (payout state machine & cutoff lock).
-- **Testing expectations:** Real-DB tests for Scenario 8 (`10,000` gross / `9,800` net settlement), daily payout still settling earned balance when `merchant_subscriptions.status === 'past_due'`, concurrent cutoff double-run & double-settlement `Promise.all` races, exception states (`failed`/`reversed`/`disputed`/`delayed`), `_testFailureAfterBalanceUpdate` rollback, two-part conservation assertion, and full `npm test` pass.
-- **Open owner decisions:** **`O-08`** (Daily cutoff hour/timezone, minimum payout threshold, auto-schedule vs. Admin-triggered preparation; `O-06b` resolved).
+- **Testing expectations:** Real-DB tests for Scenario 8 (`10,000` gross / `9,800` net settlement) plus small positive balance (`> 0` centimes with `0 DZD` minimum floor), payout still settling earned balance when `merchant_subscriptions.status === 'past_due'`, concurrent cutoff double-run & double-settlement `Promise.all` races, exception states (`failed`/`reversed`/`disputed`/`delayed`), `_testFailureAfterBalanceUpdate` rollback, two-part conservation assertion, and full `npm test` pass.
+- **Open owner decisions:** `None` (`O-08 Confirmed`: weekly Admin-triggered settlement cycle with `0 DZD` minimum payout threshold; `O-06b` resolved).
 
 ---
 
@@ -474,7 +474,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 ### Milestone 9 — Administration, Portals, Demonstration Merchant & Verification `[MANDATORY MILESTONE STOP POINTS PER FRONTEND AREA]`
 
 #### Task 33: Administrator Config Management, Risk Review Queue & Two-Part Conservation Audit Endpoint
-- **Status:** `Blocked on Owner Decision (Proposed Section 5.6 Approval)` *(depends on Milestones 1–8 & Section 5.6 approval)*
+- **Status:** `Ready for Grooming / Active Blendinar v1` *(depends on Milestones 1–8; Section 5.6, `O-07`, and `O-08` all `Confirmed`)*
 - **Goal:** Build comprehensive Admin backend APIs for updating centralized limits/presets/merchant fees, reviewing informational risk/shortage flags, searching platform-wide append-only ledgers, and computing real-time **Two-Part Financial Conservation** diagnostics.
 - **In plain words:** Gives the platform Admin a single secure backend control center to manage limits and merchant fees, investigate flagged cash shortages, inspect every movement of money, and prove mathematically at any time that all Dinars and collected cash add up to the exact centime.
 - **Product plan rules & requirements:** `_docs/plan.md` `R5-B`, `R6-B`, `R11`, Section `5.6`, Section `6.9`, Checks `14`, `33`, `34`.
@@ -486,12 +486,12 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - [ ] `GET /api/admin/conservation` computes Part 1, Part 2, and Unified Reconciliation Identity strictly in integer centimes (`bigint`).
   - [ ] Admin audit/flag endpoints surface informational shortage/overdue flags and full filterable ledger history (`403` for non-admins).
 - **Out of scope:** Financial CSV/BI report builders (`Proposed` excluded from v1); AI anomaly detection (`Dropped`).
-- **Dependencies:** Tasks 16–32, Lyna approval of Section 5.6 conservation model.
+- **Dependencies:** Tasks 16–32.
 - **Relevant existing implementation or files:** `src/routes/admin.js`, `src/services/config.js`, `src/services/wallet.js`, `src/services/topup.js`, `src/services/payout.js`, `src/services/refund.js`.
 - **Constraints:** Append-only ledger strictly preserved; integer centimes only; `admin` role enforced via `requireRole('admin')`.
 - **Documentation & diagrams to update:** `docs/01-system-architecture.md`, `docs/02-data-model-and-ledger.md`.
 - **Testing expectations:** Real-DB tests for fee/limit config updates affecting only future transactions, invalid config `400`, `403` RBAC across non-admin roles, conservation audit accuracy after mixed operations, and full `npm test` pass.
-- **Open owner decisions:** `Proposed Section 5.6 Two-Part Financial Conservation Invariant awaiting Lyna's approval (plus resolved O-04..O-08 from earlier milestones).`
+- **Open owner decisions:** `None` (Section 5.6, `O-07`, and `O-08` all `Confirmed`).
 
 #### Task 34: End-to-End Blendinar Two-Part Conservation & 50-Request Concurrency Stress Test Suite
 - **Status:** `Ready for Grooming / Active Blendinar v1` *(completes remaining stress/conservation scope of baseline Task 9)*
