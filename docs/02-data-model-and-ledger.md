@@ -1,8 +1,8 @@
 # 02 — Data Model, Ledger Design & Financial Invariants
 
-## 1. Currently Implemented Database Tables (`next-product`: Baseline v0 + Tasks 16–26)
+## 1. Currently Implemented Database Tables (`next-product`: Baseline v0 + Tasks 16–29 & Task 8)
 
-The current schema in [`src/db/schema.js`](../src/db/schema.js) defines **15 PostgreSQL tables** (`users`, `account_status_audits`, `passport_verifications`, `otp_codes`, `wallets`, `transactions`, `payment_requests`, `idempotency_keys`, `offices`, `agent_profiles`, `platform_config`, `cash_hand_ins`, `top_ups`, `shortage_audits`, and `risk_flags`):
+The current schema in [`src/db/schema.js`](../src/db/schema.js) defines **21 PostgreSQL tables** (`users`, `account_status_audits`, `passport_verifications`, `otp_codes`, `wallets`, `transactions`, `payment_requests`, `idempotency_keys`, `offices`, `agent_profiles`, `platform_config`, `config_audits`, `cash_hand_ins`, `top_ups`, `shortage_audits`, `risk_flags`, `merchant_profiles`, `merchant_subscriptions`, `merchant_audits`, `merchant_api_keys`, and `checkout_sessions`):
 
 * **PK (Primary Key):** Unique ID number identifying each row.
 * **FK (Foreign Key):** Column pointing to a parent row in another table.

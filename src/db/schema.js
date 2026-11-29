@@ -257,14 +257,86 @@ export const platformConfig = pgTable(
     customerDailyLimitCentimes: bigint('customer_daily_limit_centimes', { mode: 'number' })
       .notNull()
       .default(10000000),
+    unverifiedMerchantTxLimitCentimes: bigint('unverified_merchant_tx_limit_centimes', {
+      mode: 'number',
+    })
+      .notNull()
+      .default(0),
+    verifiedMerchantTxLimitCentimes: bigint('verified_merchant_tx_limit_centimes', {
+      mode: 'number',
+    })
+      .notNull()
+      .default(5000000),
+    individualAgentExposureLimitCentimes: bigint('individual_agent_exposure_limit_centimes', {
+      mode: 'number',
+    })
+      .notNull()
+      .default(5000000),
+    fixedOfficeExposureLimitCentimes: bigint('fixed_office_exposure_limit_centimes', {
+      mode: 'number',
+    })
+      .notNull()
+      .default(25000000),
+    merchantFeeBps: integer('merchant_fee_bps').notNull().default(200),
+    merchantMonthlySubscriptionCentimes: bigint('merchant_monthly_subscription_centimes', {
+      mode: 'number',
+    })
+      .notNull()
+      .default(200000),
+    minPayoutCentimes: bigint('min_payout_centimes', { mode: 'number' })
+      .notNull()
+      .default(100000),
+    accumulatedFeesCentimes: bigint('accumulated_fees_centimes', { mode: 'number' })
+      .notNull()
+      .default(0),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
   (table) => [
     check('config_max_balance_positive', sql`${table.customerMaxBalanceCentimes} > 0`),
     check('config_tx_limit_positive', sql`${table.customerTxLimitCentimes} > 0`),
     check('config_daily_limit_positive', sql`${table.customerDailyLimitCentimes} > 0`),
+    check(
+      'config_unverified_merchant_limit_non_negative',
+      sql`${table.unverifiedMerchantTxLimitCentimes} >= 0`
+    ),
+    check(
+      'config_verified_merchant_limit_positive',
+      sql`${table.verifiedMerchantTxLimitCentimes} > 0`
+    ),
+    check(
+      'config_indiv_agent_exposure_positive',
+      sql`${table.individualAgentExposureLimitCentimes} > 0`
+    ),
+    check(
+      'config_fixed_office_exposure_positive',
+      sql`${table.fixedOfficeExposureLimitCentimes} > 0`
+    ),
+    check(
+      'config_merchant_fee_bps_bounds',
+      sql`${table.merchantFeeBps} >= 0 AND ${table.merchantFeeBps} < 10000`
+    ),
+    check(
+      'config_merchant_sub_positive',
+      sql`${table.merchantMonthlySubscriptionCentimes} > 0`
+    ),
+    check('config_min_payout_non_negative', sql`${table.minPayoutCentimes} >= 0`),
+    check(
+      'config_accumulated_fees_non_negative',
+      sql`${table.accumulatedFeesCentimes} >= 0`
+    ),
   ]
 );
+
+export const configAudits = pgTable('config_audits', {
+  id: serial('id').primaryKey(),
+  adminId: integer('admin_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  previousConfig: jsonb('previous_config').notNull(),
+  newConfig: jsonb('new_config').notNull(),
+  reason: text('reason'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
 
 export const cashHandIns = pgTable(
   'cash_hand_ins',
@@ -379,6 +451,148 @@ export const riskFlags = pgTable('risk_flags', {
   acknowledgedAt: timestamp('acknowledged_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const merchantProfiles = pgTable('merchant_profiles', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  businessName: text('business_name').notNull(),
+  websiteUrl: text('website_url').notNull(),
+  websiteDomain: text('website_domain').notNull(),
+  category: text('category').notNull(),
+  ccpAccountDetails: text('ccp_account_details').notNull(),
+  instagramHandle: text('instagram_handle'),
+  contactInfo: text('contact_info'),
+  verificationStatus: text('verification_status', {
+    enum: ['unverified', 'verified'],
+  })
+    .notNull()
+    .default('unverified'),
+  verifiedByAdminId: integer('verified_by_admin_id').references(() => users.id, {
+    onDelete: 'set null',
+  }),
+  verifiedAt: timestamp('verified_at'),
+  verificationNotes: text('verification_notes'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const merchantSubscriptions = pgTable(
+  'merchant_subscriptions',
+  {
+    id: serial('id').primaryKey(),
+    merchantId: integer('merchant_id')
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    monthlyFeeCentimes: bigint('monthly_fee_centimes', { mode: 'number' })
+      .notNull()
+      .default(200000),
+    status: text('status', {
+      enum: ['pending_verification', 'active', 'past_due', 'canceled'],
+    })
+      .notNull()
+      .default('pending_verification'),
+    currentPeriodStart: timestamp('current_period_start'),
+    currentPeriodEnd: timestamp('current_period_end'),
+    confirmedByAdminId: integer('confirmed_by_admin_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check(
+      'merchant_subscription_monthly_fee_positive',
+      sql`${table.monthlyFeeCentimes} > 0`
+    ),
+  ]
+);
+
+export const merchantAudits = pgTable('merchant_audits', {
+  id: serial('id').primaryKey(),
+  merchantId: integer('merchant_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  adminId: integer('admin_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  action: text('action', {
+    enum: [
+      'verified',
+      'unverified',
+      'subscription_started',
+      'subscription_renewed',
+      'subscription_status_updated',
+    ],
+  }).notNull(),
+  previousState: text('previous_state'),
+  newState: text('new_state').notNull(),
+  notes: text('notes'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const merchantApiKeys = pgTable('merchant_api_keys', {
+  id: serial('id').primaryKey(),
+  merchantId: integer('merchant_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  label: text('label').notNull().default('Default Storefront Key'),
+  apiKey: text('api_key').notNull().unique(),
+  secretHash: text('secret_hash').notNull(),
+  secretPrefix: text('secret_prefix').notNull(),
+  status: text('status', { enum: ['active', 'revoked'] }).notNull().default('active'),
+  lastUsedAt: timestamp('last_used_at'),
+  revokedAt: timestamp('revoked_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const checkoutSessions = pgTable(
+  'checkout_sessions',
+  {
+    id: serial('id').primaryKey(),
+    sessionToken: text('session_token').notNull().unique(),
+    merchantId: integer('merchant_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    apiKeyId: integer('api_key_id').references(() => merchantApiKeys.id, {
+      onDelete: 'set null',
+    }),
+    amountCentimes: bigint('amount_centimes', { mode: 'number' }).notNull(),
+    feeAmountCentimes: bigint('fee_amount_centimes', { mode: 'number' })
+      .notNull()
+      .default(0),
+    netAmountCentimes: bigint('net_amount_centimes', { mode: 'number' })
+      .notNull()
+      .default(0),
+    orderReference: text('order_reference'),
+    description: text('description'),
+    returnUrl: text('return_url').notNull(),
+    cancelUrl: text('cancel_url'),
+    status: text('status', {
+      enum: ['pending', 'completed', 'expired', 'canceled'],
+    })
+      .notNull()
+      .default('pending'),
+    paidByCustomerId: integer('paid_by_customer_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    transactionId: integer('transaction_id').references(() => transactions.id, {
+      onDelete: 'set null',
+    }),
+    expiresAt: timestamp('expires_at').notNull(),
+    paidAt: timestamp('paid_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check('checkout_session_amount_positive', sql`${table.amountCentimes} > 0`),
+    check('checkout_session_fee_non_negative', sql`${table.feeAmountCentimes} >= 0`),
+    check('checkout_session_net_non_negative', sql`${table.netAmountCentimes} >= 0`),
+  ]
+);
 
 
 

@@ -5,6 +5,10 @@ import { users, otpCodes } from '../db/schema.js';
 import { createOtp } from './otp.js';
 import { ensureWalletInTx } from './wallet.js';
 import { generateToken } from '../middleware/auth.js';
+import {
+  validateMerchantOnboardingInput,
+  upsertMerchantOnboardingInTx,
+} from './merchant.js';
 
 export const EMAIL_REGEX =
   /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -99,7 +103,19 @@ function validateOtpRecord(latestOtp, trimmedCode, missingMessage) {
   }
 }
 
-export async function registerUser({ email, phone, name, password, role = 'customer' }) {
+export async function registerUser({
+  email,
+  phone,
+  name,
+  password,
+  role = 'customer',
+  businessName,
+  websiteUrl,
+  category,
+  ccpAccountDetails,
+  instagramHandle,
+  contactInfo,
+}) {
   if (role === 'admin' || role === 'agent') {
     throw createAuthError('Admin and agent accounts cannot be self-registered', 403);
   }
@@ -124,6 +140,28 @@ export async function registerUser({ email, phone, name, password, role = 'custo
   }
 
   const normalizedPhone = normalizeOptionalPhone(phone);
+
+  const hasMerchantOnboardingFields =
+    role === 'merchant' &&
+    (businessName !== undefined ||
+      websiteUrl !== undefined ||
+      category !== undefined ||
+      ccpAccountDetails !== undefined ||
+      instagramHandle !== undefined ||
+      contactInfo !== undefined);
+
+  if (hasMerchantOnboardingFields) {
+    validateMerchantOnboardingInput({
+      businessName,
+      websiteUrl,
+      category,
+      ccpAccountDetails,
+      instagramHandle,
+      contactInfo,
+      fallbackName: trimmedName,
+    });
+  }
+
   const passwordHash = await bcrypt.hash(password, 10);
 
   try {
@@ -165,6 +203,20 @@ export async function registerUser({ email, phone, name, password, role = 'custo
           .where(eq(users.id, existingUser.id))
           .returning();
 
+        let merchantOnboarding = null;
+        if (hasMerchantOnboardingFields) {
+          merchantOnboarding = await upsertMerchantOnboardingInTx(tx, {
+            merchantUserId: updatedUser.id,
+            businessName,
+            websiteUrl,
+            category,
+            ccpAccountDetails,
+            instagramHandle,
+            contactInfo,
+            fallbackName: trimmedName,
+          });
+        }
+
         await createOtp(
           {
             userId: updatedUser.id,
@@ -181,6 +233,12 @@ export async function registerUser({ email, phone, name, password, role = 'custo
           body: {
             message: 'Account already exists but unverified. A new verification OTP has been sent.',
             user: serializeRegistrationUser(updatedUser),
+            ...(merchantOnboarding
+              ? {
+                  merchantProfile: merchantOnboarding.profile,
+                  subscription: merchantOnboarding.subscription,
+                }
+              : {}),
             otpSent: true,
           },
         };
@@ -211,6 +269,20 @@ export async function registerUser({ email, phone, name, password, role = 'custo
         })
         .returning();
 
+      let merchantOnboarding = null;
+      if (hasMerchantOnboardingFields) {
+        merchantOnboarding = await upsertMerchantOnboardingInTx(tx, {
+          merchantUserId: newUser.id,
+          businessName,
+          websiteUrl,
+          category,
+          ccpAccountDetails,
+          instagramHandle,
+          contactInfo,
+          fallbackName: trimmedName,
+        });
+      }
+
       await createOtp(
         {
           userId: newUser.id,
@@ -227,6 +299,12 @@ export async function registerUser({ email, phone, name, password, role = 'custo
         body: {
           message: 'Registration successful. Please verify your email with the OTP sent.',
           user: serializeRegistrationUser(newUser),
+          ...(merchantOnboarding
+            ? {
+                merchantProfile: merchantOnboarding.profile,
+                subscription: merchantOnboarding.subscription,
+              }
+            : {}),
           otpSent: true,
         },
       };

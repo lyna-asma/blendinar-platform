@@ -4,6 +4,7 @@ import { db } from '../db/index.js';
 import { users, offices, agentProfiles } from '../db/schema.js';
 import { normalizeEmail, normalizeOptionalPhone } from './auth.js';
 import { parseWholeDinars } from './validation.js';
+import { ensurePlatformConfigInTx } from './config.js';
 
 export const AGENT_TYPES = ['fixed_office', 'individual'];
 
@@ -134,10 +135,11 @@ export async function createOffice(
   const trimmedContact = requireNonEmptyString(contactInfo, 'contactInfo');
   const trimmedCity = typeof city === 'string' && city.trim() !== '' ? city.trim() : null;
 
-  const limitDinars =
+  const cfg = await ensurePlatformConfigInTx(dbClient, { forUpdate: false });
+  const limitCentimes =
     cashExposureLimitDinars !== undefined
-      ? parseWholeDinars(cashExposureLimitDinars, { fieldLabel: 'cashExposureLimitDinars' })
-      : DEFAULT_FIXED_OFFICE_EXPOSURE_LIMIT_DINARS;
+      ? parseWholeDinars(cashExposureLimitDinars, { fieldLabel: 'cashExposureLimitDinars' }) * 100
+      : Number(cfg.fixedOfficeExposureLimitCentimes);
 
   if (typeof active !== 'boolean') {
     throw createAgentError('active must be a boolean', 400);
@@ -151,7 +153,7 @@ export async function createOffice(
       city: trimmedCity,
       openingHours: trimmedHours,
       contactInfo: trimmedContact,
-      cashExposureLimitCentimes: limitDinars * 100,
+      cashExposureLimitCentimes: limitCentimes,
       refundPettyFloatBalance: 0,
       active,
     })
@@ -317,12 +319,13 @@ export async function createAgentAccount(
             ? office.contactInfo
             : requireNonEmptyString(contactInfo, 'contactInfo');
 
+      const cfg = await ensurePlatformConfigInTx(tx, { forUpdate: false });
       const limitCentimes =
         explicitLimitDinars !== null
           ? explicitLimitDinars * 100
           : agentType === 'fixed_office'
             ? office.cashExposureLimitCentimes
-            : DEFAULT_INDIVIDUAL_AGENT_EXPOSURE_LIMIT_CENTIMES;
+            : Number(cfg.individualAgentExposureLimitCentimes);
 
       const [existingEmail] = await tx
         .select({ id: users.id })

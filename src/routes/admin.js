@@ -20,6 +20,17 @@ import {
   listAdminRiskFlags,
   acknowledgeRiskFlag,
 } from '../services/handin.js';
+import {
+  listAdminMerchants,
+  verifyMerchantByAdmin,
+  updateMerchantSubscriptionByAdmin,
+  listMerchantAudits,
+} from '../services/merchant.js';
+import {
+  getPlatformLimitsConfig,
+  updatePlatformLimitsConfig,
+  listConfigAudits,
+} from '../services/config.js';
 
 const router = Router();
 
@@ -286,6 +297,92 @@ router.post(
       }),
     'acknowledge risk flag'
   )
+);
+
+/** GET /api/admin/merchants (Task 12 / Task 27) */
+router.get(
+  '/merchants',
+  agentRouteHandler(
+    (req) =>
+      listAdminMerchants({
+        verificationStatus: req.query.verificationStatus,
+        subscriptionStatus: req.query.subscriptionStatus,
+      }),
+    'list merchants'
+  )
+);
+
+/** POST /api/admin/merchants/:merchantId/verify (Task 12 / Task 27, O-07 Confirmed) */
+router.post(
+  '/merchants/:merchantId/verify',
+  agentRouteHandler(
+    (req) => {
+      const body = req.body || {};
+      return verifyMerchantByAdmin({
+        adminUserId: req.user.id,
+        merchantId: req.params.merchantId,
+        verified: body.verified,
+        verificationStatus: body.verificationStatus,
+        notes: body.notes,
+      });
+    },
+    'verify merchant'
+  )
+);
+
+/** POST /api/admin/merchants/:merchantId/subscription (Task 12 / Task 27, O-06b & O-07 Confirmed) */
+router.post(
+  '/merchants/:merchantId/subscription',
+  agentRouteHandler(
+    (req) => {
+      const body = req.body || {};
+      return updateMerchantSubscriptionByAdmin({
+        adminUserId: req.user.id,
+        merchantId: req.params.merchantId,
+        status: body.status,
+        monthlyFeeDinars: body.monthlyFeeDinars,
+        notes: body.notes,
+      });
+    },
+    'update merchant subscription'
+  )
+);
+
+/** GET /api/admin/merchants/:merchantId/audits (Task 12 / Task 27) */
+router.get(
+  '/merchants/:merchantId/audits',
+  agentRouteHandler(
+    (req) => listMerchantAudits({ merchantId: req.params.merchantId }),
+    'list merchant audits'
+  )
+);
+
+/** GET /api/admin/config/limits (Task 8, R5-B, O-04, O-06, O-07, O-08) */
+router.get(
+  '/config/limits',
+  agentRouteHandler(() => getPlatformLimitsConfig(), 'get centralized limits config')
+);
+
+/** PUT /api/admin/config/limits (Task 8, R5-B, O-04, O-06, O-07, O-08) */
+router.put(
+  '/config/limits',
+  agentRouteHandler(
+    (req) => {
+      const { reason, ...updates } = req.body || {};
+      return updatePlatformLimitsConfig({
+        adminUserId: req.user.id,
+        updates,
+        reason,
+      });
+    },
+    'update centralized limits config'
+  )
+);
+
+/** GET /api/admin/config/audits (Task 8) */
+router.get(
+  '/config/audits',
+  agentRouteHandler(() => listConfigAudits(), 'list config audits')
 );
 
 export default router;

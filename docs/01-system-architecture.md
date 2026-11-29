@@ -83,8 +83,8 @@ flowchart TD
 ### What Each Layer Does Today (`src/`)
 1. **Routes (`src/routes/`):** Receive HTTP requests, extract parameters/headers, delegate work to Services, and map errors to clean HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`).
 2. **Middleware (`src/middleware/auth.js`):** Security checkpoints verifying signed **JWTs** (*JSON Web Tokens*) and live PostgreSQL `users.status` via `requireAuth` (enforcing Read-Only `GET` allowlist vs. `403 Account suspended`) plus role permissions via `requireRole`.
-3. **Services (`src/services/`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP & `DEMO_MODE` guard (`otp.js`), two-step hybrid ICAO TD3 passport KYC (`passport-mrz.js`, `kyc.js`), live account suspension, reactivation, immutable status audits & Read-Only profile (`account-status.js`), Fixed-Location Offices, employee agents, `50k`/`250k` exposure caps, customer Agent Directory & in-app verification (`agent.js`), Option B fixed-preset pending top-ups, Admin hand-in release, `shortage_hold` reconciliation & informational risk flags (`topup.js`, `handin.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`, `payment.js`).
-4. **Database (`src/db/`):** Uses **Drizzle ORM** (*Object-Relational Mapper*) and `pg` connection pooling (`src/db/index.js`) over PostgreSQL 16 (`src/db/schema.js`, `15` tables).
+3. **Services (`src/services/` & `src/config/limits.js`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP & `DEMO_MODE` guard (`otp.js`), two-step hybrid ICAO TD3 passport KYC (`passport-mrz.js`, `kyc.js`), live account suspension, reactivation, immutable status audits & Read-Only profile (`account-status.js`), Fixed-Location Offices, employee agents, `50k`/`250k` exposure caps, customer Agent Directory & in-app verification (`agent.js`), Option B fixed-preset pending top-ups, Admin hand-in release, `shortage_hold` reconciliation & informational risk flags (`topup.js`, `handin.js`), external merchant website/CCP onboarding, manual verification (`O-07` starting the 30-day subscription clock on verification), Stream 1 B2B subscriptions (`O-06b`) & isolated merchant history (`merchant.js`), Merchant API keys/hashed secrets, Hosted Checkout sessions, password-confirmed Stream 2 `2%` (`200` bps) merchant fee split (`checkout.js`), centralized configurable limits & `Africa/Algiers` daily spend enforcement (`config.js`, `src/config/limits.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`, `payment.js`).
+4. **Database (`src/db/`):** Uses **Drizzle ORM** (*Object-Relational Mapper*) and `pg` connection pooling (`src/db/index.js`) over PostgreSQL 16 (`src/db/schema.js`, `21` tables).
 
 ---
 
@@ -102,12 +102,12 @@ flowchart TD
 
 ---
 
-## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–26)
+## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–29 & Task 8)
 
 | URL | Method | Access Today | Current Behavior |
 | :--- | :--- | :--- | :--- |
 | `/health`, `/api/health` | `GET` | Public | Returns `{"status":"ok"}`. |
-| `/api/auth/register` | `POST` | Public | Registers `customer` or `merchant` by email + name + password (`phone` optional, `NULL`-normalized; blocks `admin` and `agent` with `403`), sends simulated email `'register'` OTP. |
+| `/api/auth/register` | `POST` | Public | Registers `customer` or `merchant` by email + name + password (`phone` optional, `NULL`-normalized; blocks `admin` and `agent` with `403`; optionally validates & persists `merchant` onboarding website/CCP/category + `pending_verification` B2B subscription in Task 27), sends simulated email `'register'` OTP. |
 | `/api/auth/otp/:target` | `GET` | Public (Dev/`DEMO_MODE`) | Reads latest simulated OTP by email or phone (optional `?purpose=register\|verify_phone\|recovery`); returns `404` in production unless `DEMO_MODE=true`. |
 | `/api/auth/verify-otp` | `POST` | Public | Atomically verifies 6-digit `'register'` OTP (`SELECT ... FOR UPDATE`), marks `email_verified` + `is_verified`, and initializes a `0`-centime wallet. |
 | `/api/auth/login` | `POST` | Public | Authenticates by normalized email + password (`bcrypt`; legacy `phone` supported strictly when `email` omitted), ensures verified, returns 24h JWT `{ id, email, phone, name, role }`. Suspended accounts still log in in Read-Only Mode (`status: 'suspended'`, `readOnly: true`, `suspendedAt`, `suspendedReason`, `suspensionNotice`; Task 21). |
@@ -148,11 +148,26 @@ flowchart TD
 | `/api/admin/users/:userId/suspend` | `POST` | `admin` | Suspends a non-admin account with mandatory non-blank `reason` under `SELECT ... FOR UPDATE`, preserving balances/ledger and appending an `account_status_audits` row (`inFlightHeldForReview: true`, Task 21). |
 | `/api/admin/users/:userId/reactivate` | `POST` | `admin` | Reactivates a suspended account (`reason` optional, defaulting if blank), clears suspension columns, and appends an `account_status_audits` row (`inFlightHeldForReview: false`, Task 21). |
 | `/api/admin/users/:userId/status-audits` | `GET` | `admin` | Returns target user status summary and chronological `account_status_audits` trail (Task 21). |
-| `/api/merchant/payment-requests` | `POST` | `merchant` | Creates a 6-character single-use 5-minute payment code (`403 Account suspended` if merchant suspended). |
+| `/api/merchant/profile` | `GET`, `PUT` | `merchant` | Reads or upserts merchant onboarding profile (`businessName`, `websiteUrl` strictly `http`/`https`, `category`, `ccpAccountDetails`, optional `instagramHandle`/`contactInfo`; rejects Instagram-only & `javascript:` URLs) and initializes `merchant_subscriptions` in `pending_verification` (`2,000 DZD/month`, Task 12 / Task 27). |
+| `/api/merchant/balance` | `GET` | `merchant` | Returns authenticated merchant's `payableBalanceDinars`/`Centimes`, `verificationStatus` badge (`0 DZD` live-payment block when `unverified`), and `subscription` status + renewal banner cues (Task 12 / Task 27). |
+| `/api/merchant/transactions` | `GET` | `merchant` | Returns isolated merchant sales (`grossAmount`, `feeAmount`, `netAmount`) and CCP payout history (Task 12 / Task 27). |
+| `/api/admin/merchants` | `GET` | `admin` | Lists all merchants with onboarding profile, verification status, subscription state, and payable balance (optional `?verificationStatus=` and `?subscriptionStatus=`, Task 12 / Task 27). |
+| `/api/admin/merchants/:merchantId/verify` | `POST` | `admin` | Manually toggles merchant verification (`verified` / `unverified`) with audit trail and starts the merchant's **30-day `active` B2B subscription clock on initial verification** (`O-07 Confirmed`, Task 12 / Task 27). |
+| `/api/admin/merchants/:merchantId/subscription` | `POST` | `admin` | Confirms, renews, or updates a merchant's separate Stream 1 B2B subscription (`active` \| `past_due` \| `canceled`, configurable `monthlyFeeDinars`) with audit trail without ever deducting from `Merchant Payable Balance` (`O-06b` & `O-07 Confirmed`, Task 12 / Task 27). |
+| `/api/admin/merchants/:merchantId/audits` | `GET` | `admin` | Lists chronological merchant verification & B2B subscription audit trail (Task 12 / Task 27). |
+| `/api/merchant/api-keys` | `GET`, `POST` | `merchant` | Lists API key metadata (never exposing `secretHash` or secret) or issues a revocable API key + hashed secret (`apiSecret` returned **once**, Task 28). |
+| `/api/merchant/api-keys/:keyId/rotate` | `POST` | `merchant` | Atomically revokes an active key and issues a replacement key + secret returned **once** (Task 28). |
+| `/api/merchant/api-keys/:keyId/revoke`, `/api/merchant/api-keys/:keyId` | `POST`, `DELETE` | `merchant` | Revokes a merchant API key (`401` on subsequent checkout session calls, Task 28). |
+| `/api/merchant/checkout-sessions` | `POST` | Merchant API Key + Secret | Server-to-server 5-minute Hosted Checkout session creation (`X-Api-Key` + `X-Api-Secret`); enforces `merchant_subscriptions.status === 'active'` (`403 Merchant subscription required` when `past_due`/`canceled`, `O-06b`), `verification_status === 'verified'` (`403` `0 DZD` block when `unverified`, `O-07`), per-tx limits (`Task 8`), and safe origin `returnUrl`/`cancelUrl` (`Task 28`). |
+| `/api/customer/checkout/:sessionId` | `GET` | `customer` | Lazily expires stale (`> 5` min) sessions and returns merchant name, domain, `verificationBadge`, gross DZD, `customerFeeDinars: 0`, and simulated-money notice (Task 28). |
+| `/api/customer/checkout/:sessionId/confirm` | `POST` | `customer` | Password-confirmed Hosted Checkout payment: checks live suspension (`403`) & `bcrypt` password (`401`) **before** idempotency replay, enforces centralized `50k`/tx & `100k`/day `Africa/Algiers` limits (`Task 8`), deducts `grossAmount` (`0` customer fee), splits Stream 2 `2%` (`200` bps) fee into `Merchant Payable` (`gross - fee`) and `Blendinar Accumulated Fees` (`F_acc`), and appends immutable ledger history (Task 29). |
+| `/api/admin/config/limits` | `GET`, `PUT` | `admin` | Reads or updates centralized platform limits (`50k`/`100k`/`200k` customer caps, `0 DZD` unverified merchant cap `O-07`, `50k`/`250k` agent exposure caps, `[1k..20k]` presets, `200` bps merchant fee, `2,000 DZD` monthly subscription, `1,000 DZD` min payout) with immutable `config_audits` trail (Task 8). |
+| `/api/admin/config/audits` | `GET` | `admin` | Lists chronological centralized configuration change audit records (Task 8). |
+| `/api/merchant/payment-requests` | `POST` | `merchant` | Creates a 6-character single-use 5-minute payment code (`403 Account suspended` if merchant suspended; Cohort v0 compatibility). |
 | `/api/merchant/top-up` | `POST` | `merchant` | Credits customer wallet from shop balance (Cohort v0 model; enforces Task 20 KYC gate when `kyc_status != 'unverified_passport'` and rejects suspended merchant/customer `403 Account suspended`; replaced in M4). |
 | `/api/admin/shops/:merchantId/load` | `POST` | `admin` | Loads new simulated funds into a shop wallet (Cohort v0; replaced in M4). |
 
-*(Implemented & verified test coverage on `next-product`: **19 test files / 214 automated tests** across Cohort Baseline v0 + Tasks 16–26.)*
+*(Implemented & verified test coverage on `next-product`: **23 test files / 227 automated tests** across Cohort Baseline v0 + Milestones 1–6: `Tasks 16–29` & `Task 8`.)*
 
 ---
 

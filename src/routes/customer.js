@@ -6,6 +6,7 @@ import { getCustomerKycSummary, submitPassportMrzPrecheck } from '../services/ky
 import { getCustomerProfile, SUSPENSION_NOTICE } from '../services/account-status.js';
 import { getCustomerAgentDirectory, verifyAgentInApp } from '../services/agent.js';
 import { getCustomerPendingTopUpsSummary, getCustomerTopUps } from '../services/topup.js';
+import { inspectCheckoutSession, confirmCheckoutSession } from '../services/checkout.js';
 
 const router = Router();
 
@@ -245,6 +246,66 @@ router.get('/top-ups', async (req, res) => {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Error fetching customer top-ups:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/customer/checkout/:sessionId
+ * Inspect a Hosted Checkout session: merchant name, domain, verification badge, gross DZD, 0 DZD customer fee (Task 28)
+ */
+router.get('/checkout/:sessionId', async (req, res) => {
+  try {
+    const result = await inspectCheckoutSession({ sessionId: req.params.sessionId });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error inspecting hosted checkout session:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/customer/checkout/:sessionId/confirm
+ * Confirm a Hosted Checkout payment with customer password, 2% Stream 2 merchant fee, 0 customer fee,
+ * centralized limits, and scoped (user_id, endpoint, key) idempotency (Task 29 & Task 8)
+ */
+router.post('/checkout/:sessionId/confirm', async (req, res) => {
+  try {
+    const { password, _testFailureAfterBalanceUpdate } = req.body || {};
+    const idempotencyKey =
+      (typeof req.headers['idempotency-key'] === 'string' &&
+      req.headers['idempotency-key'].trim() !== ''
+        ? req.headers['idempotency-key']
+        : null) ??
+      (typeof req.headers['x-idempotency-key'] === 'string' &&
+      req.headers['x-idempotency-key'].trim() !== ''
+        ? req.headers['x-idempotency-key']
+        : null) ??
+      req.body?.idempotencyKey ??
+      req.body?.requestId ??
+      null;
+
+    const result = await confirmCheckoutSession({
+      sessionId: req.params.sessionId,
+      customerUserId: req.user.id,
+      password,
+      idempotencyKey,
+      endpoint: 'POST /api/customer/checkout/:sessionId/confirm',
+      _testFailureAfterBalanceUpdate:
+        process.env.NODE_ENV !== 'production'
+          ? Boolean(_testFailureAfterBalanceUpdate)
+          : false,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error confirming hosted checkout session:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
