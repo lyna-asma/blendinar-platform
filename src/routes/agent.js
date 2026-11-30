@@ -12,6 +12,7 @@ import {
   recordAgentCashTopUp,
 } from '../services/topup.js';
 import { submitAgentHandIn, listAgentHandIns } from '../services/handin.js';
+import { inspectRefundForAgent, disburseCashRefund } from '../services/refund.js';
 
 const router = Router();
 
@@ -198,6 +199,55 @@ router.post('/hand-ins', async (req, res) => {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Error submitting agent hand-in:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/agent/refunds/:identifier
+ * Inspect active refund request (by id or RF-XXXXXX code) + customer masked passport summary side-by-side (Task 32)
+ */
+router.get('/refunds/:identifier', async (req, res) => {
+  try {
+    const result = await inspectRefundForAgent({
+      actorUserId: req.user.id,
+      actorRole: req.user.role,
+      identifier: req.params.identifier,
+    });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error inspecting refund for agent:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/agent/refunds/:refundId/pay
+ * Verify customer passport + active (< 72h) refund and disburse physical DZD cash (status: paid) (Task 32, O-09, O-10)
+ */
+router.post('/refunds/:refundId/pay', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await disburseCashRefund({
+      actorUserId: req.user.id,
+      actorRole: req.user.role,
+      refundId: req.params.refundId,
+      pickupCode: body.pickupCode,
+      notes: body.notes,
+      _testFailureAfterBalanceUpdate:
+        process.env.NODE_ENV !== 'production'
+          ? Boolean(body._testFailureAfterBalanceUpdate)
+          : false,
+    });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error disbursing cash refund:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

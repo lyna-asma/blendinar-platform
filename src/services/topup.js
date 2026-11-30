@@ -406,9 +406,13 @@ export async function recordAgentCashTopUp(
     }
 
     const spendableCentimes = Number(lockedWallet.balance);
+    const lockedRefundCentimes = Number(lockedWallet.lockedRefundBalance || 0);
     const maxBalanceCentimes = Number(cfg.customerMaxBalanceCentimes);
 
-    if (spendableCentimes + existingPendingCentimes + amountCentimes > maxBalanceCentimes) {
+    if (
+      spendableCentimes + lockedRefundCentimes + existingPendingCentimes + amountCentimes >
+      maxBalanceCentimes
+    ) {
       throw createTopUpError(
         `Customer wallet cap of ${Math.trunc(maxBalanceCentimes / 100)} DZD exceeded`,
         400

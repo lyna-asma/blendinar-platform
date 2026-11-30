@@ -69,6 +69,25 @@ export async function getCustomerBalance(userId, dbClient = db) {
 }
 
 /**
+ * Get customer locked refund balance in centimes and integer dinars (Task 31)
+ */
+export async function getCustomerLockedRefundBalance(userId, dbClient = db) {
+  const wallet = await getWalletByUserId(userId, dbClient);
+  if (!wallet) {
+    return {
+      lockedRefundBalanceDinars: 0,
+      lockedRefundBalanceCentimes: 0,
+    };
+  }
+  const lockedRefundBalanceCentimes = Number(wallet.lockedRefundBalance || 0);
+  const lockedRefundBalanceDinars = Math.floor(lockedRefundBalanceCentimes / 100);
+  return {
+    lockedRefundBalanceDinars,
+    lockedRefundBalanceCentimes,
+  };
+}
+
+/**
  * Get customer transaction history with direction and counterparty
  */
 export async function getCustomerTransactions(userId, dbClient = db) {
@@ -124,7 +143,9 @@ export async function getCustomerTransactions(userId, dbClient = db) {
   }
 
   return txRows.map((tx) => {
-    const direction = tx.toWalletId === wallet.id ? 'in' : 'out';
+    let direction = tx.toWalletId === wallet.id ? 'in' : 'out';
+    if (tx.type === 'refund_lock') direction = 'lock';
+    if (tx.type === 'refund_unlock') direction = 'unlock';
     const counterpartyWalletId = direction === 'in' ? tx.fromWalletId : tx.toWalletId;
     const counterparty = counterpartyWalletId
       ? counterpartyMap.get(counterpartyWalletId) || null

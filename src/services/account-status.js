@@ -1,7 +1,7 @@
 import { eq, asc, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { users, accountStatusAudits } from '../db/schema.js';
-import { getCustomerBalance } from './wallet.js';
+import { getCustomerBalance, getCustomerLockedRefundBalance } from './wallet.js';
 import { getCustomerPendingTopUpsSummary } from './topup.js';
 
 export const SUSPENSION_NOTICE =
@@ -170,6 +170,7 @@ export async function getCustomerProfile(userId, dbClient = db) {
   const [user] = await dbClient.select().from(users).where(eq(users.id, userId)).limit(1);
   if (!user) throw statusError('User not found', 404);
   const balance = await getCustomerBalance(userId, dbClient);
+  const lockedSummary = await getCustomerLockedRefundBalance(userId, dbClient);
   const pendingSummary = await getCustomerPendingTopUpsSummary(userId, dbClient);
   const suspended = user.status === 'suspended';
   return {
@@ -198,7 +199,7 @@ export async function getCustomerProfile(userId, dbClient = db) {
     pendingTopUpsDinars: pendingSummary.pendingTopUpsDinars,
     pendingTopUpsCentimes: pendingSummary.pendingTopUpsCentimes,
     pendingTopUps: pendingSummary.pendingTopUps,
-    lockedRefundBalanceDinars: 0,
-    lockedRefundBalanceCentimes: 0,
+    lockedRefundBalanceDinars: lockedSummary.lockedRefundBalanceDinars,
+    lockedRefundBalanceCentimes: lockedSummary.lockedRefundBalanceCentimes,
   };
 }

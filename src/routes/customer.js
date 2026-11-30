@@ -1,12 +1,25 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { getCustomerBalance, getCustomerTransactions } from '../services/wallet.js';
+import {
+  getCustomerBalance,
+  getCustomerLockedRefundBalance,
+  getCustomerTransactions,
+} from '../services/wallet.js';
 import { inspectPaymentRequest, confirmPaymentRequest } from '../services/payment.js';
 import { getCustomerKycSummary, submitPassportMrzPrecheck } from '../services/kyc.js';
 import { getCustomerProfile, SUSPENSION_NOTICE } from '../services/account-status.js';
 import { getCustomerAgentDirectory, verifyAgentInApp } from '../services/agent.js';
 import { getCustomerPendingTopUpsSummary, getCustomerTopUps } from '../services/topup.js';
 import { inspectCheckoutSession, confirmCheckoutSession } from '../services/checkout.js';
+import {
+  createRefundRequest,
+  cancelRefundRequest,
+  getCustomerRefunds,
+  getCustomerNotifications,
+  escalateRefundDispute,
+  sweepAndRemindRefunds,
+  PRE_DEPARTURE_REFUND_BANNER,
+} from '../services/refund.js';
 
 const router = Router();
 
@@ -20,10 +33,11 @@ router.use(requireRole('customer'));
  */
 router.get('/balance', async (req, res) => {
   try {
-    const balance = await getCustomerBalance(req.user.id);
-    const pendingSummary = await getCustomerPendingTopUpsSummary(req.user.id);
     // here we check if the user is suspended and if so, we return a read-only balance response with additional suspension information
     if (req.user.status === 'suspended') {
+      const balance = await getCustomerBalance(req.user.id);
+      const lockedSummary = await getCustomerLockedRefundBalance(req.user.id);
+      const pendingSummary = await getCustomerPendingTopUpsSummary(req.user.id);
       return res.status(200).json({
         // ...balance is the same as the normal balance response, but we add additional fields to indicate that the account is suspended and read-only
         ...balance,
@@ -32,8 +46,8 @@ router.get('/balance', async (req, res) => {
         pendingTopUpsDinars: pendingSummary.pendingTopUpsDinars,
         pendingTopUpsCentimes: pendingSummary.pendingTopUpsCentimes,
         pendingTopUps: pendingSummary.pendingTopUps,
-        lockedRefundBalanceDinars: 0,
-        lockedRefundBalanceCentimes: 0,
+        lockedRefundBalanceDinars: lockedSummary.lockedRefundBalanceDinars,
+        lockedRefundBalanceCentimes: lockedSummary.lockedRefundBalanceCentimes,
         status: 'suspended',
         // why do we have the readonly here if the get request only displays fetched data ,  that must already execute a read only ?
         readOnly: true,
@@ -42,7 +56,21 @@ router.get('/balance', async (req, res) => {
         suspensionNotice: SUSPENSION_NOTICE,
       });
     }
-    if (pendingSummary.pendingTopUpsCentimes > 0 || req.query.detailed === 'true') {
+
+    let lockedSummary = await getCustomerLockedRefundBalance(req.user.id);
+    if (lockedSummary.lockedRefundBalanceCentimes > 0) {
+      await sweepAndRemindRefunds({ customerId: req.user.id });
+      lockedSummary = await getCustomerLockedRefundBalance(req.user.id);
+    }
+
+    const balance = await getCustomerBalance(req.user.id);
+    const pendingSummary = await getCustomerPendingTopUpsSummary(req.user.id);
+
+    if (
+      pendingSummary.pendingTopUpsCentimes > 0 ||
+      lockedSummary.lockedRefundBalanceCentimes > 0 ||
+      req.query.detailed === 'true'
+    ) {
       return res.status(200).json({
         ...balance,
         spendableBalanceDinars: balance.balanceDinars,
@@ -50,8 +78,9 @@ router.get('/balance', async (req, res) => {
         pendingTopUpsDinars: pendingSummary.pendingTopUpsDinars,
         pendingTopUpsCentimes: pendingSummary.pendingTopUpsCentimes,
         pendingTopUps: pendingSummary.pendingTopUps,
-        lockedRefundBalanceDinars: 0,
-        lockedRefundBalanceCentimes: 0,
+        lockedRefundBalanceDinars: lockedSummary.lockedRefundBalanceDinars,
+        lockedRefundBalanceCentimes: lockedSummary.lockedRefundBalanceCentimes,
+        preDepartureRefundBanner: PRE_DEPARTURE_REFUND_BANNER,
       });
     }
     return res.status(200).json(balance);
@@ -306,6 +335,131 @@ router.post('/checkout/:sessionId/confirm', async (req, res) => {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Error confirming hosted checkout session:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/customer/refunds
+ * List customer's pre-departure cash refund requests + persistent Pre-Departure Planning Banner (Task 31, O-09, O-10)
+ */
+router.get('/refunds', async (req, res) => {
+  try {
+    const result = await getCustomerRefunds({ customerUserId: req.user.id });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error listing customer refunds:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/customer/refunds
+ * Request a pre-departure cash refund (0 DZD fee): immediately locks Spendable -> Locked Refund Balance (Task 31, O-09, O-10)
+ */
+router.post('/refunds', async (req, res) => {
+  try {
+    const { _testFailureAfterBalanceUpdate, ...body } = req.body || {};
+    const idempotencyKey =
+      (typeof req.headers['idempotency-key'] === 'string' &&
+      req.headers['idempotency-key'].trim() !== ''
+        ? req.headers['idempotency-key']
+        : null) ??
+      (typeof req.headers['x-idempotency-key'] === 'string' &&
+      req.headers['x-idempotency-key'].trim() !== ''
+        ? req.headers['x-idempotency-key']
+        : null) ??
+      body?.idempotencyKey ??
+      body?.requestId ??
+      null;
+
+    const result = await createRefundRequest({
+      customerUserId: req.user.id,
+      officeId: body.officeId,
+      amountDinars: body.amountDinars,
+      amount: body.amount,
+      body,
+      idempotencyKey,
+      endpoint: 'POST /api/customer/refunds',
+      _testFailureAfterBalanceUpdate:
+        process.env.NODE_ENV !== 'production'
+          ? Boolean(_testFailureAfterBalanceUpdate)
+          : false,
+    });
+
+    return res.status(result.statusCode).json(result.body);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error creating customer refund request:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/customer/refunds/:refundId/cancel
+ * Self-cancel an uncollected refund (< 72h) and unlock funds back to Spendable Balance (Task 31, O-10)
+ */
+router.post('/refunds/:refundId/cancel', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await cancelRefundRequest({
+      customerUserId: req.user.id,
+      refundId: req.params.refundId,
+      _testFailureAfterBalanceUpdate:
+        process.env.NODE_ENV !== 'production'
+          ? Boolean(body._testFailureAfterBalanceUpdate)
+          : false,
+    });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error cancelling customer refund request:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/customer/refunds/:refundId/dispute
+ * Escalate a disputed cash-handover claim to Admin review without auto-banning or deleting ledger history (Task 32, O-10)
+ */
+router.post('/refunds/:refundId/dispute', async (req, res) => {
+  try {
+    const result = await escalateRefundDispute({
+      actorUserId: req.user.id,
+      actorRole: req.user.role,
+      refundId: req.params.refundId,
+      reason: (req.body || {}).reason,
+    });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error disputing customer refund request:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/customer/notifications
+ * Retrieve customer in-app bell/feed notifications (ready_for_pickup, pre-72h expiry reminder, etc. — Section 6.10)
+ */
+router.get('/notifications', async (req, res) => {
+  try {
+    const result = await getCustomerNotifications({ customerUserId: req.user.id });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error fetching customer notifications:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

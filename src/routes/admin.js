@@ -40,6 +40,13 @@ import {
   transitionMerchantPayoutStatus,
   listPayoutAudits,
 } from '../services/payout.js';
+import {
+  fundOfficeRefundPettyFloat,
+  fundScheduledRefundPickup,
+  listAdminRefunds,
+  sweepAndRemindRefunds,
+  escalateRefundDispute,
+} from '../services/refund.js';
 
 const router = Router();
 
@@ -497,6 +504,69 @@ router.get(
   agentRouteHandler(
     (req) => listPayoutAudits({ payoutId: req.params.payoutId }),
     'list payout audits'
+  )
+);
+
+/** POST /api/admin/offices/:officeId/refund-float (Task 32, O-09 Confirmed Petty Float Replenishment) */
+router.post(
+  '/offices/:officeId/refund-float',
+  agentRouteHandler(
+    (req) => {
+      const body = req.body || {};
+      return fundOfficeRefundPettyFloat({
+        adminUserId: req.user.id,
+        officeId: req.params.officeId,
+        amountDinars: body.amountDinars,
+        amount: body.amount,
+        notes: body.notes,
+        body,
+      });
+    },
+    'fund office refund petty float'
+  )
+);
+
+/** GET /api/admin/refunds (Task 32) */
+router.get(
+  '/refunds',
+  agentRouteHandler((req) => listAdminRefunds({ status: req.query.status }), 'list admin refunds')
+);
+
+/** POST /api/admin/refunds/sweep-expired (Task 31, O-10 Confirmed 72h Expiry & Pre-72h Reminder Sweep) */
+router.post(
+  '/refunds/sweep-expired',
+  agentRouteHandler(
+    (req) => sweepAndRemindRefunds({ referenceNow: (req.body || {}).referenceNow }),
+    'sweep expired refunds'
+  )
+);
+
+/** POST /api/admin/refunds/:refundId/fund (Task 32, O-09 Scheduled Next-Day Pickup -> ready_for_pickup) */
+router.post(
+  '/refunds/:refundId/fund',
+  agentRouteHandler(
+    (req) =>
+      fundScheduledRefundPickup({
+        adminUserId: req.user.id,
+        refundId: req.params.refundId,
+        notes: (req.body || {}).notes,
+      }),
+    'fund scheduled refund pickup'
+  )
+);
+
+/** POST /api/admin/refunds/:refundId/dispute (Task 32, O-10 Dispute Escalation) */
+router.post(
+  '/refunds/:refundId/dispute',
+  agentRouteHandler(
+    (req) =>
+      escalateRefundDispute({
+        actorUserId: req.user.id,
+        actorRole: req.user.role,
+        refundId: req.params.refundId,
+        reason: (req.body || {}).reason,
+      }),
+    'dispute refund'
   )
 );
 

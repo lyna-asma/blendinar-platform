@@ -112,10 +112,14 @@ export const wallets = pgTable(
       .unique()
       .references(() => users.id),
     balance: bigint('balance', { mode: 'number' }).notNull().default(0),
+    lockedRefundBalance: bigint('locked_refund_balance', { mode: 'number' })
+      .notNull()
+      .default(0),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
     check('balance_non_negative', /*typesafe way of writing contraints with drizzle*/sql`${table.balance} >= 0`),
+    check('locked_refund_balance_non_negative', sql`${table.lockedRefundBalance} >= 0`),
   ]
 );
 
@@ -446,7 +450,7 @@ export const shortageAudits = pgTable(
 export const riskFlags = pgTable('risk_flags', {
   id: serial('id').primaryKey(),
   flagType: text('flag_type', {
-    enum: ['cash_shortage', 'overdue_hand_in', 'high_exposure'],
+    enum: ['cash_shortage', 'overdue_hand_in', 'high_exposure', 'refund_dispute'],
   }).notNull(),
   severity: text('severity', { enum: ['info', 'warning', 'high'] })
     .notNull()
@@ -718,6 +722,116 @@ export const merchantPayoutAudits = pgTable('merchant_payout_audits', {
   previousStatus: text('previous_status'),
   newStatus: text('new_status').notNull(),
   reason: text('reason'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const refundRequests = pgTable(
+  'refund_requests',
+  {
+    id: serial('id').primaryKey(),
+    customerId: integer('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    officeId: integer('office_id')
+      .notNull()
+      .references(() => offices.id, { onDelete: 'cascade' }),
+    amountCentimes: bigint('amount_centimes', { mode: 'number' }).notNull(),
+    feeAmountCentimes: bigint('fee_amount_centimes', { mode: 'number' })
+      .notNull()
+      .default(0),
+    pickupCode: text('pickup_code').notNull().unique(),
+    cashSourceType: text('cash_source_type', {
+      enum: ['office_petty_float', 'admin_scheduled_funding'],
+    }).notNull(),
+    status: text('status', {
+      enum: [
+        'locked_refund',
+        'scheduled_next_day_pickup',
+        'ready_for_pickup',
+        'paid',
+        'cancelled',
+        'expired',
+        'disputed',
+      ],
+    }).notNull(),
+    fundedByAdminId: integer('funded_by_admin_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    fundedAt: timestamp('funded_at'),
+    paidByAgentId: integer('paid_by_agent_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    paidAt: timestamp('paid_at'),
+    cancelledAt: timestamp('cancelled_at'),
+    expiredAt: timestamp('expired_at'),
+    disputedReason: text('disputed_reason'),
+    expiryReminderSent: boolean('expiry_reminder_sent').notNull().default(false),
+    lockTransactionId: integer('lock_transaction_id').references(
+      () => transactions.id,
+      { onDelete: 'set null' }
+    ),
+    unlockTransactionId: integer('unlock_transaction_id').references(
+      () => transactions.id,
+      { onDelete: 'set null' }
+    ),
+    payoutTransactionId: integer('payout_transaction_id').references(
+      () => transactions.id,
+      { onDelete: 'set null' }
+    ),
+    expiresAt: timestamp('expires_at').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check('refund_request_amount_positive', sql`${table.amountCentimes} > 0`),
+    check('refund_request_zero_customer_fee', sql`${table.feeAmountCentimes} = 0`),
+  ]
+);
+
+export const officeFloatAudits = pgTable(
+  'office_float_audits',
+  {
+    id: serial('id').primaryKey(),
+    officeId: integer('office_id')
+      .notNull()
+      .references(() => offices.id, { onDelete: 'cascade' }),
+    adminId: integer('admin_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    agentId: integer('agent_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    refundRequestId: integer('refund_request_id').references(
+      () => refundRequests.id,
+      { onDelete: 'set null' }
+    ),
+    eventType: text('event_type', {
+      enum: [
+        'admin_petty_float_fund',
+        'admin_scheduled_refund_fund',
+        'walk_in_petty_float_payout',
+        'scheduled_refund_payout',
+      ],
+    }).notNull(),
+    amountCentimes: bigint('amount_centimes', { mode: 'number' }).notNull(),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    check('office_float_audit_amount_positive', sql`${table.amountCentimes} > 0`),
+  ]
+);
+
+export const userNotifications = pgTable('user_notifications', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  category: text('category').notNull(),
+  title: text('title').notNull(),
+  message: text('message').notNull(),
+  referenceId: integer('reference_id'),
+  isRead: boolean('is_read').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
