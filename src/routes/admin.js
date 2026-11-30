@@ -47,6 +47,11 @@ import {
   sweepAndRemindRefunds,
   escalateRefundDispute,
 } from '../services/refund.js';
+import {
+  computePlatformConservationAudit,
+  searchAdminLedger,
+  getAdminOperationalQueues,
+} from '../services/admin-audit.js';
 
 const router = Router();
 
@@ -568,6 +573,38 @@ router.post(
       }),
     'dispute refund'
   )
+);
+
+/** GET /api/admin/conservation (Task 33, Section 5.6 Live Two-Part Conservation Audit) */
+router.get(
+  '/conservation',
+  agentRouteHandler(
+    () => computePlatformConservationAudit(),
+    'compute platform conservation audit'
+  )
+);
+
+/** GET /api/admin/transactions (Task 33 Filterable Append-Only Platform Ledger Search) */
+router.get(
+  '/transactions',
+  agentRouteHandler(
+    (req) =>
+      searchAdminLedger({
+        type: req.query.type,
+        userId: req.query.userId,
+        walletId: req.query.walletId,
+        minAmountDinars: req.query.minAmountDinars,
+        maxAmountDinars: req.query.maxAmountDinars,
+        limit: req.query.limit,
+      }),
+    'search admin ledger'
+  )
+);
+
+/** GET /api/admin/risk-queue (Task 33 Unified Admin Operational & Informational Risk Queue) */
+router.get(
+  '/risk-queue',
+  agentRouteHandler(() => getAdminOperationalQueues(), 'get admin operational queues')
 );
 
 export default router;

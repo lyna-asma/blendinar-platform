@@ -474,7 +474,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 ### Milestone 9 — Administration, Portals, Demonstration Merchant & Verification `[MANDATORY MILESTONE STOP POINTS PER FRONTEND AREA]`
 
 #### Task 33: Administrator Config Management, Risk Review Queue & Two-Part Conservation Audit Endpoint
-- **Status:** `Ready for Grooming / Active Blendinar v1` *(depends on Milestones 1–8; Section 5.6, `O-07`, and `O-08` all `Confirmed`)*
+- **Status:** `Completed (Blendinar v1 — Milestone 9 Backend)` *(verified on `next-product`: `src/services/admin-audit.js`, `tests/admin-conservation-audit.test.js`, `28` test files / `236` passed)*
 - **Goal:** Build comprehensive Admin backend APIs for updating centralized limits/presets/merchant fees, reviewing informational risk/shortage flags, searching platform-wide append-only ledgers, and computing real-time **Two-Part Financial Conservation** diagnostics.
 - **In plain words:** Gives the platform Admin a single secure backend control center to manage limits and merchant fees, investigate flagged cash shortages, inspect every movement of money, and prove mathematically at any time that all Dinars and collected cash add up to the exact centime.
 - **Product plan rules & requirements:** `_docs/plan.md` `R5-B`, `R6-B`, `R11`, Section `5.6`, Section `6.9`, Checks `14`, `33`, `34`.
@@ -482,9 +482,9 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - *Happy path:* Admin calls `GET /api/admin/conservation` -> server queries integer-centime sums directly from PostgreSQL and returns `digitalConserved: true` ($C_{\text{spend}} + C_{\text{locked}} + M_{\text{payable}} + F_{\text{acc}} + R_{\text{paid}} + P_{\text{settled}} === H_{\text{confirmed}}$) and `cashCustodyConserved: true` ($A_{\text{collected\_valid}} === T_{\text{pending}} + H_{\text{confirmed}}$). Admin updates merchant fee config with audit trail -> applies to subsequent checkouts only (never mutating past transactions).
   - *Failure:* Customer, agent, or merchant calling `/api/admin/*` -> `403`. Admin attempting to set fee `>=` minimum allowed payment or negative limit -> `400`.
 - **Acceptance criteria:**
-  - [ ] Admin-only config endpoints validate and persist limits/presets/fee config with an immutable config-change audit log (past transactions remain untouched).
-  - [ ] `GET /api/admin/conservation` computes Part 1, Part 2, and Unified Reconciliation Identity strictly in integer centimes (`bigint`).
-  - [ ] Admin audit/flag endpoints surface informational shortage/overdue flags and full filterable ledger history (`403` for non-admins).
+  - [x] Admin-only config endpoints validate and persist limits/presets/fee config with an immutable config-change audit log (past transactions remain untouched).
+  - [x] `GET /api/admin/conservation` computes Part 1, Part 2, and Unified Reconciliation Identity strictly in integer centimes (`bigint`).
+  - [x] Admin audit/flag endpoints surface informational shortage/overdue flags and full filterable ledger history (`403` for non-admins).
 - **Out of scope:** Financial CSV/BI report builders (`Proposed` excluded from v1); AI anomaly detection (`Dropped`).
 - **Dependencies:** Tasks 16–32.
 - **Relevant existing implementation or files:** `src/routes/admin.js`, `src/services/config.js`, `src/services/wallet.js`, `src/services/topup.js`, `src/services/payout.js`, `src/services/refund.js`.
@@ -494,7 +494,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 - **Open owner decisions:** `None` (Section 5.6, `O-07`, and `O-08` all `Confirmed`).
 
 #### Task 34: End-to-End Blendinar Two-Part Conservation & 50-Request Concurrency Stress Test Suite
-- **Status:** `Ready for Grooming / Active Blendinar v1` *(completes remaining stress/conservation scope of baseline Task 9)*
+- **Status:** `Completed (Blendinar v1 — Milestone 9 Backend)` *(verified on `next-product`: `tests/blendinar-stress-conservation.test.js`, `28` test files / `236` passed)*
 - **Goal:** Build a dedicated real-PostgreSQL automated stress and invariant test suite running ~50 simultaneous requests across top-up hand-ins, checkout payments with fees, daily CCP payouts, and customer refund locks/payouts, proving zero deadlocks and exact Two-Part Financial Conservation.
 - **In plain words:** Hammers the whole Blendinar backend with 50 simultaneous requests at once (payments, refunds, top-ups, payouts happening together) and proves PostgreSQL never deadlocks, never goes negative, and never loses or invents a single centime.
 - **Product plan rules & requirements:** `_docs/plan.md` `R12-B`, Section `5.6`, Check `34`; `_docs/testing-guidelines.md` Sections `4`, `7`.
@@ -502,9 +502,9 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - *Happy path:* Test seeds multiple customers, agents, merchants, and confirmed top-ups (e.g., `500,000 DZD` total), launches 50 concurrent `Promise.all` mixed operations (valid & over-balance payments, refund locks, hand-ins, repeated idempotency keys, suspended accounts), verifies zero `500` deadlock/DB errors, zero negative balances, and exact Part 1 + Part 2 conservation equality in centimes.
   - *Failure:* Any lock-ordering bug, lost update, or fee-rounding drift fails the invariant assertion loudly.
 - **Acceptance criteria:**
-  - [ ] Automated test file executes >= 50 simultaneous `Promise.all` requests against real PostgreSQL with zero `500` deadlock failures.
-  - [ ] Verifies deterministic ascending lock order prevents deadlocks across multi-party concurrent transactions.
-  - [ ] Queries raw PostgreSQL tables after all concurrent waves finish and asserts exact centime equality for Part 1 ($C_{\text{spend}} + C_{\text{locked}} + M_{\text{payable}} + F_{\text{acc}} + R_{\text{paid}} + P_{\text{settled}} = H_{\text{confirmed}}$), Part 2 ($A_{\text{collected\_valid}} = T_{\text{pending}} + H_{\text{confirmed}}$), and `balance >= 0` across all accounts.
+  - [x] Automated test file executes >= 50 simultaneous `Promise.all` requests against real PostgreSQL with zero `500` deadlock failures.
+  - [x] Verifies deterministic ascending lock order prevents deadlocks across multi-party concurrent transactions.
+  - [x] Queries raw PostgreSQL tables after all concurrent waves finish and asserts exact centime equality for Part 1 ($C_{\text{spend}} + C_{\text{locked}} + M_{\text{payable}} + F_{\text{acc}} + R_{\text{paid}} + P_{\text{settled}} = H_{\text{confirmed}}$), Part 2 ($A_{\text{collected\_valid}} = T_{\text{pending}} + H_{\text{confirmed}}$), and `balance >= 0` across all accounts.
 - **Out of scope:** External load-testing SaaS tooling (kept within `npm test` Vitest suite).
 - **Dependencies:** Tasks 16–33.
 - **Relevant existing implementation or files:** `tests/payment-concurrency.test.js`, new `tests/blendinar-stress-conservation.test.js`.

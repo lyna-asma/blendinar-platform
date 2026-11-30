@@ -237,6 +237,12 @@ export async function updatePlatformLimitsConfig(
     ) {
       throw createConfigError('merchantFeeBps must be an integer between 0 and 9999', 400);
     }
+    if (Math.round((100 * updates.merchantFeeBps) / 10000) >= 100) {
+      throw createConfigError(
+        'merchantFeeBps cannot produce a fee equal to or exceeding the minimum 1 DZD payment',
+        400
+      );
+    }
     patch.merchantFeeBps = updates.merchantFeeBps;
   }
 

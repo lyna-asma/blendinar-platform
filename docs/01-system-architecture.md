@@ -102,7 +102,7 @@ flowchart TD
 
 ---
 
-## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–32 & Task 8)
+## 3. Currently Implemented API Endpoints (`next-product`: Baseline v0 + Tasks 16–34 & Task 8)
 
 | URL | Method | Access Today | Current Behavior |
 | :--- | :--- | :--- | :--- |
@@ -173,11 +173,13 @@ flowchart TD
 | `/api/customer/notifications` | `GET` | `customer` | Returns customer in-app bell/feed notifications (`ready_for_pickup at [Fixed Office]`, pre-72h expiry reminder, etc., Tasks 31–32). |
 | `/api/agent/refunds/:identifier`, `/api/agent/refunds/:refundId/pay` | `GET`, `POST` | `agent`, `admin` | Inspects active refund + customer masked passport summary side-by-side, and disburses physical DZD cash (`status: paid`, clearing `Locked Refund Balance` and debiting Fixed-Office petty float or Admin-funded batch, Task 32). |
 | `/api/admin/offices/:officeId/refund-float`, `/api/admin/refunds/:refundId/fund`, `/api/admin/refunds/sweep-expired`, `/api/admin/refunds` | `GET`, `POST` | `admin` | Replenishes Fixed-Office petty-cash refund float, funds `scheduled_next_day_pickup -> ready_for_pickup` (emitting customer notification), sweeps 72h expiry / pre-72h reminders, and lists all refunds (Tasks 31–32). |
+| `/api/admin/conservation` | `GET` | `admin` | Live Two-Part Financial Conservation & Unified Reconciliation Identity diagnostic computed strictly in integer centimes (`digitalConserved`, `cashCustodyConserved`, `unifiedConserved`, `negativeBalancesCount`, Task 33). |
+| `/api/admin/transactions`, `/api/admin/risk-queue` | `GET` | `admin` | Filterable platform-wide append-only ledger search (`?type=`, `?userId=`, `?minAmountDinars=`) and unified informational operational/risk queue including overdue `> 24h` hand-in flag scan (Task 33). |
 | `/api/merchant/payment-requests` | `POST` | `merchant` | Creates a 6-character single-use 5-minute payment code (`403 Account suspended` if merchant suspended; Cohort v0 compatibility). |
 | `/api/merchant/top-up` | `POST` | `merchant` | Credits customer wallet from shop balance (Cohort v0 model; enforces Task 20 KYC gate when `kyc_status != 'unverified_passport'` and rejects suspended merchant/customer `403 Account suspended`; replaced in M4). |
 | `/api/admin/shops/:merchantId/load` | `POST` | `admin` | Loads new simulated funds into a shop wallet (Cohort v0; replaced in M4). |
 
-*(Implemented & verified test coverage on `next-product`: **26 test files / 233 automated tests** across Cohort Baseline v0 + Milestones 1–8: `Tasks 16–32` & `Task 8`.)*
+*(Implemented & verified test coverage on `next-product`: **28 test files / 236 automated tests** across Cohort Baseline v0 + Milestones 1–8 & Milestone 9 Backend `Tasks 33–34`.)*
 
 ---
 
