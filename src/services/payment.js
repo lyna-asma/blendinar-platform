@@ -273,6 +273,10 @@ export async function confirmPaymentRequest({
 
   try {
     return await dbClient.transaction(async (tx) => {
+      // Check right now inside the transaction whether this customer is suspended.
+      // .for('share') tells Postgres: "I'm only reading this user row, not changing it,
+      // so let other readers in, but make any Admin wait before flipping status to 'suspended'
+      // until this payment finishes."
       const [liveCustomer] = await tx
         .select({ status: users.status })
         .from(users)
@@ -284,12 +288,30 @@ export async function confirmPaymentRequest({
         throw err;
       }
 
+      // BUSINESS GOAL OF THIS BLOCK:
+      // If a customer accidentally clicks "Pay" twice at the exact same millisecond
+      // (sending two requests with the same Idempotency-Key), we want Request #1 to
+      // pay ONCE and save the receipt, and Request #2 to wait for Request #1 to finish
+      // and then return that exact same saved receipt (instead of paying twice or crashing).
       if (trimmedKey) {
+        // Build a unique text label for "this exact action + this exact retry key"
+        // e.g. "POST /api/customer/payment-requests/:code/confirm:retry-123"
         const lockScope = `${normalizedEndpoint}:${trimmedKey}`;
+
+        // Ask Postgres to hold an "advisory lock" (a lock on two plain numbers, NOT on a table row).
+        // Why? Because on the very first click, there is NO row in idempotency_keys yet to lock!
+        // - Arg 1: the customer's ID (integer)
+        // - Arg 2: hashtext(...) turns the lockScope text into an integer
+        // If two requests arrive at the same time with the same two numbers, Postgres pauses
+        // Request #2 right here on this line until Request #1's transaction ends (commit or rollback).
+        // Because it says "_xact_" (transaction), Postgres automatically releases this lock
+        // the moment this dbClient.transaction(...) block finishes — even if our app crashes.
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(CAST(${customerUserId} AS integer), hashtext(CAST(${lockScope} AS text)))`
         );
 
+        // Now that we are guaranteed to be the ONLY request running for this key,
+        // check if an earlier request already finished and saved the receipt.
         const [existingKey] = await tx
           .select()
           .from(idempotencyKeys)
@@ -303,6 +325,8 @@ export async function confirmPaymentRequest({
           .limit(1);
 
         if (existingKey) {
+          // Safety check: did the user reuse the same key for a DIFFERENT payment code?
+          // If yes, reject with 409 Conflict instead of returning the wrong receipt.
           if (existingKey.requestHash !== requestHash) {
             const err = new Error(
               'Idempotency key already used with different request parameters'
@@ -310,6 +334,7 @@ export async function confirmPaymentRequest({
             err.statusCode = 409;
             throw err;
           }
+          // Same user, same endpoint, same key, same payment -> return the saved receipt!
           return JSON.parse(existingKey.responseBody);
         }
       }

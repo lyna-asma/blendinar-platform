@@ -1,21 +1,48 @@
+# Docker Compose file for the Blendinar project
+# -------------------------------------------------
+# This file tells Docker how to start two services:
+#   1) A PostgreSQL database (the "db" service)
+#   2) The Node.js application (the "app" service)
+#
+# The database runs inside a container, but we expose its
+# standard port (5432) on the host so tools like pgAdmin can
+# connect to it as if it were a local PostgreSQL server.
+# The app container talks to the database via the internal
+# Docker network name "db".
+#
+# All configuration values can be overridden with environment
+# variables, but sensible defaults are provided so the project
+# works out‑of‑the‑box.
+
 services:
+  # -------------------------------------------------
+  # The database container – a lightweight PostgreSQL image.
+  # It stores its data in a Docker named volume called "pgdata"
+  # so the data survives container restarts.
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
+      # Default credentials for local development.
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-wallet_db}
     ports:
+      # Expose the DB on localhost:5432 – pgAdmin will use this.
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
+      # Persist the DB files in a Docker volume.
       - pgdata:/var/lib/postgresql/data
     healthcheck:
+      # Docker will wait until the DB reports it is ready.
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-wallet_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
 
+  # -------------------------------------------------
+  # The application container – builds the current folder.
+  # It depends on the database being healthy before starting.
   app:
     build: .
     restart: unless-stopped
@@ -23,11 +50,14 @@ services:
       db:
         condition: service_healthy
     ports:
+      # Forward the Express server to localhost:3000.
       - "${PORT:-3000}:3000"
     environment:
+      # Run in production mode (no hot‑reload). Adjust as needed.
       NODE_ENV: production
       DEMO_MODE: ${DEMO_MODE:-true}
       PORT: 3000
+      # Connection string points to the *db* service inside Docker.
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-wallet_db}
       JWT_SECRET: ${JWT_SECRET:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -35,5 +65,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-Platform Admin}
 
+# -----------------------------------------------------------------
+# Named volume where PostgreSQL keeps its data files.
 volumes:
   pgdata:
