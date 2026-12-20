@@ -5,7 +5,6 @@ import {
   getCustomerLockedRefundBalance,
   getCustomerTransactions,
 } from '../services/wallet.js';
-import { inspectPaymentRequest, confirmPaymentRequest } from '../services/payment.js';
 import { getCustomerKycSummary, submitPassportMrzPrecheck } from '../services/kyc.js';
 import { getCustomerProfile, SUSPENSION_NOTICE } from '../services/account-status.js';
 import { getCustomerAgentDirectory, verifyAgentInApp } from '../services/agent.js';
@@ -16,6 +15,7 @@ import {
   cancelRefundRequest,
   getCustomerRefunds,
   getCustomerNotifications,
+  markCustomerNotificationsRead,
   escalateRefundDispute,
   sweepAndRemindRefunds,
   PRE_DEPARTURE_REFUND_BANNER,
@@ -125,67 +125,6 @@ router.get('/profile', async (req, res) => {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Error fetching customer profile:', error);
-    return res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-/**
- * GET /api/customer/payment-requests/:code
- * Inspect a payment request
- */
-router.get('/payment-requests/:code', async (req, res) => {
-  try {
-    const { code } = req.params;
-    const result = await inspectPaymentRequest(code);
-    return res.status(200).json(result);
-  } catch (error) {
-    if (error.statusCode) {
-      return res.status(error.statusCode).json({ error: error.message });
-    }
-    console.error('Error inspecting payment request:', error);
-    return res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-/**
- * POST /api/customer/payment-requests/:code/confirm
- * Confirm a payment request using customer password
- */
-router.post('/payment-requests/:code/confirm', async (req, res) => {
-  try {
-    // what does this block do 
-    /*While your React frontend is one client you control, a payment platform's backend is often also called by mobile apps, Postman, or third-party integrations. Some older tools default to X-Idempotency-Key, while others put requestId in the JSON body. */
-    const { code } = req.params;
-    const { password, _testFailureAfterBalanceUpdate } = req.body || {};
-    const idempotencyKey =
-      (typeof req.headers['idempotency-key'] === 'string' && req.headers['idempotency-key'].trim() !== ''
-        ? req.headers['idempotency-key']
-        : null) ??
-      (typeof req.headers['x-idempotency-key'] === 'string' && req.headers['x-idempotency-key'].trim() !== ''
-        ? req.headers['x-idempotency-key']
-        : null) ??
-      req.body?.idempotencyKey ??
-      req.body?.requestId ??
-      null;
-
-    const result = await confirmPaymentRequest({
-      code,
-      customerUserId: req.user.id,
-      password,
-      idempotencyKey,
-      endpoint: 'POST /api/customer/payment-requests/:code/confirm',
-      _testFailureAfterBalanceUpdate:
-        process.env.NODE_ENV !== 'production'
-          ? Boolean(_testFailureAfterBalanceUpdate)
-          : false,
-    });
-
-    return res.status(200).json(result);
-  } catch (error) {
-    if (error.statusCode) {
-      return res.status(error.statusCode).json({ error: error.message });
-    }
-    console.error('Error confirming payment request:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -460,6 +399,27 @@ router.get('/notifications', async (req, res) => {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Error fetching customer notifications:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/customer/notifications/read
+ * Mark one or all customer notifications as read
+ */
+router.post('/notifications/read', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await markCustomerNotificationsRead({
+      customerUserId: req.user.id,
+      notificationIds: body.notificationIds,
+    });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error marking customer notifications read:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

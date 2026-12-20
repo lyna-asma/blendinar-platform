@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { adminLoadShopBalance } from '../services/wallet.js';
-import { suspendUser, reactivateUser, listStatusAudits } from '../services/account-status.js';
+import {
+  suspendUser,
+  reactivateUser,
+  listStatusAudits,
+  listAdminUsers,
+} from '../services/account-status.js';
 import { listAdminKycReviews, reviewCustomerPassportKyc } from '../services/kyc.js';
 import {
   createOffice,
@@ -59,29 +63,20 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireRole('admin'));
 
-/**
- * POST /api/admin/shops/:merchantId/load
- * Load money into a merchant's shop balance
- */
-router.post('/shops/:merchantId/load', async (req, res) => {
+/** GET /api/admin/users (safe directory for suspension/review UI) */
+router.get('/users', async (req, res) => {
   try {
-    const { merchantId } = req.params;
-    const { amountDinars, description, _testFailureAfterBalanceUpdate } = req.body || {};
-
-    const result = await adminLoadShopBalance({
-      merchantId,
-      amountDinars,
-      description,
-      _testFailureAfterBalanceUpdate:
-        process.env.NODE_ENV !== 'production' ? Boolean(_testFailureAfterBalanceUpdate) : false,
+    const result = await listAdminUsers({
+      role: req.query.role,
+      status: req.query.status,
+      search: req.query.search,
     });
-
     return res.status(200).json(result);
   } catch (error) {
     if (error.statusCode) {
       return res.status(error.statusCode).json({ error: error.message });
     }
-    console.error('Error loading shop balance:', error);
+    console.error('Error listing admin users:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

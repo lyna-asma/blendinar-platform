@@ -482,5 +482,65 @@ describe('Task 29: Hosted Checkout Confirmation, Configurable 2% Transaction Fee
 
       await assertSection56Conservation();
     });
+
+    it('serializes concurrent identical-key Promise.all checkouts, replays completed receipt after expiry, rejects oversized keys (> 255), and isolates keys across endpoints', async () => {
+      await fundCustomerViaOptionB(linaCustomer.id, 5000);
+      const sConcurrent = await createSaharaSession(1500, 'ORD-CONC-KEY');
+
+      // 1. Concurrent identical-key Promise.all confirmations -> debited ONCE
+      const [r1, r2] = await Promise.all([
+        request(app)
+          .post(`/api/customer/checkout/${sConcurrent}/confirm`)
+          .set('Authorization', `Bearer ${linaToken}`)
+          .set('Idempotency-Key', 'race-idemp-key-1')
+          .send({ password: LINA_PASSWORD }),
+        request(app)
+          .post(`/api/customer/checkout/${sConcurrent}/confirm`)
+          .set('Authorization', `Bearer ${linaToken}`)
+          .set('Idempotency-Key', 'race-idemp-key-1')
+          .send({ password: LINA_PASSWORD }),
+      ]);
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      expect(r1.body.transaction.id).toBe(r2.body.transaction.id);
+
+      const [walletAfterRace] = await db
+        .select()
+        .from(wallets)
+        .where(eq(wallets.userId, linaCustomer.id));
+      expect(Number(walletAfterRace.balance)).toBe(350000); // 3,500 DZD
+
+      // 2. Replays 200 receipt on completed idempotent retry even after session expiresAt passes
+      await db
+        .update(checkoutSessions)
+        .set({ expiresAt: new Date(Date.now() - 60_000) })
+        .where(eq(checkoutSessions.sessionToken, sConcurrent));
+
+      const replayAfterExpiry = await request(app)
+        .post(`/api/customer/checkout/${sConcurrent}/confirm`)
+        .set('Authorization', `Bearer ${linaToken}`)
+        .set('Idempotency-Key', 'race-idemp-key-1')
+        .send({ password: LINA_PASSWORD });
+      expect(replayAfterExpiry.status).toBe(200);
+      expect(replayAfterExpiry.body.transaction.id).toBe(r1.body.transaction.id);
+
+      // 3. Rejects oversized (> 255 chars) idempotency key with 400
+      const sOversized = await createSaharaSession(1000, 'ORD-OVERSIZED');
+      const oversizedRes = await request(app)
+        .post(`/api/customer/checkout/${sOversized}/confirm`)
+        .set('Authorization', `Bearer ${linaToken}`)
+        .set('Idempotency-Key', 'k'.repeat(256))
+        .send({ password: LINA_PASSWORD });
+      expect(oversizedRes.status).toBe(400);
+
+      // 4. Same idempotency key string on a different endpoint does NOT collide
+      const [existingKeyRow] = await db
+        .select()
+        .from(idempotencyKeys)
+        .where(eq(idempotencyKeys.key, 'race-idemp-key-1'));
+      expect(existingKeyRow.endpoint).toBe('POST /api/customer/checkout/:sessionId/confirm');
+
+      await assertSection56Conservation();
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { eq, asc, sql } from 'drizzle-orm';
+import { eq, asc, desc, and, ilike, or, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { users, accountStatusAudits } from '../db/schema.js';
 import { getCustomerBalance, getCustomerLockedRefundBalance } from './wallet.js';
@@ -201,5 +201,80 @@ export async function getCustomerProfile(userId, dbClient = db) {
     pendingTopUps: pendingSummary.pendingTopUps,
     lockedRefundBalanceDinars: lockedSummary.lockedRefundBalanceDinars,
     lockedRefundBalanceCentimes: lockedSummary.lockedRefundBalanceCentimes,
+  };
+}
+
+/**
+ * Admin: GET /api/admin/users
+ * Safe user directory with optional role, status, and search filters (never returns passwordHash).
+ */
+export async function listAdminUsers({ role, status, search } = {}, dbClient = db) {
+  const conditions = [];
+
+  if (role !== undefined && role !== '') {
+    const allowedRoles = ['customer', 'agent', 'merchant', 'admin'];
+    if (typeof role !== 'string' || !allowedRoles.includes(role)) {
+      throw statusError('Invalid role filter', 400);
+    }
+    conditions.push(eq(users.role, role));
+  }
+
+  if (status !== undefined && status !== '') {
+    const allowedStatuses = ['active', 'suspended'];
+    if (typeof status !== 'string' || !allowedStatuses.includes(status)) {
+      throw statusError('Invalid status filter', 400);
+    }
+    conditions.push(eq(users.status, status));
+  }
+
+  if (typeof search === 'string' && search.trim() !== '') {
+    const pattern = `%${search.trim()}%`;
+    conditions.push(or(ilike(users.email, pattern), ilike(users.name, pattern)));
+  }
+
+  let query = dbClient
+    .select({
+      id: users.id,
+      email: users.email,
+      phone: users.phone,
+      name: users.name,
+      role: users.role,
+      status: users.status,
+      isVerified: users.isVerified,
+      emailVerified: users.emailVerified,
+      phoneVerified: users.phoneVerified,
+      passportVerified: users.passportVerified,
+      kycStatus: users.kycStatus,
+      suspendedAt: users.suspendedAt,
+      suspendedReason: users.suspendedReason,
+      suspendedBy: users.suspendedBy,
+      createdAt: users.createdAt,
+    })
+    .from(users);
+
+  if (conditions.length > 0) {
+    query = query.where(and(...conditions));
+  }
+
+  const rows = await query.orderBy(desc(users.createdAt), desc(users.id));
+
+  return {
+    users: rows.map((u) => ({
+      id: u.id,
+      email: u.email,
+      phone: u.phone ?? null,
+      name: u.name,
+      role: u.role,
+      status: u.status,
+      isVerified: Boolean(u.isVerified),
+      emailVerified: Boolean(u.emailVerified),
+      phoneVerified: Boolean(u.phoneVerified),
+      passportVerified: Boolean(u.passportVerified),
+      kycStatus: u.kycStatus,
+      suspendedAt: iso(u.suspendedAt),
+      suspendedReason: u.suspendedReason ?? null,
+      suspendedBy: u.suspendedBy ?? null,
+      createdAt: iso(u.createdAt),
+    })),
   };
 }

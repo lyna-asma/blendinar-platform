@@ -92,11 +92,11 @@ export async function scanOverdueHandInFlags(
  * (`GET /api/admin/conservation` — Task 33, `_docs/plan.md` Section 5.6 Confirmed & Check 34).
  *
  * Part 1 (Digital Value Conservation):
- *   C_spend + C_locked + M_payable + F_acc + R_paid + P_settled === H_confirmed (+ legacy admin_load if any)
+ *   C_spend + C_locked + M_payable + F_acc + R_paid + P_settled === H_confirmed
  * Part 2 (Top-Up Cash Custody Conservation):
  *   A_collected_valid === T_pending + H_confirmed
  * Unified Reconciliation Identity:
- *   C_spend + C_locked + M_payable + F_acc + R_paid + P_settled + T_pending === A_collected_valid (+ legacy admin_load if any)
+ *   C_spend + C_locked + M_payable + F_acc + R_paid + P_settled + T_pending === A_collected_valid
  *
  * Separate Stream 1 B2B `merchant_subscriptions` sit strictly outside customer-funds conservation (`O-06b`).
  */
@@ -161,13 +161,10 @@ export async function computePlatformConservationAudit(dbClient = db) {
 
   const fAccConfigBig = BigInt(cfg.accumulatedFeesCentimes || 0);
   let fAccLedgerBig = 0n;
-  let legacyAdminLoadBig = 0n;
 
   for (const tx of allTransactions) {
     if (tx.type === 'payment' && tx.status === 'completed') {
       fAccLedgerBig += BigInt(tx.feeAmount || 0);
-    } else if (tx.type === 'admin_load' && tx.status === 'completed') {
-      legacyAdminLoadBig += BigInt(tx.amount || 0);
     }
   }
 
@@ -202,7 +199,7 @@ export async function computePlatformConservationAudit(dbClient = db) {
 
   const part1LeftBig =
     cSpendBig + cLockedBig + mPayableBig + fAccConfigBig + rPaidBig + pSettledBig;
-  const part1RightBig = hConfirmedBig + legacyAdminLoadBig;
+  const part1RightBig = hConfirmedBig;
   const part1DiffBig = part1LeftBig - part1RightBig;
 
   const part2LeftBig = aCollectedValidBig;
@@ -210,7 +207,7 @@ export async function computePlatformConservationAudit(dbClient = db) {
   const part2DiffBig = part2LeftBig - part2RightBig;
 
   const unifiedLeftBig = part1LeftBig + tPendingBig;
-  const unifiedRightBig = aCollectedValidBig + legacyAdminLoadBig;
+  const unifiedRightBig = aCollectedValidBig;
   const unifiedDiffBig = unifiedLeftBig - unifiedRightBig;
 
   const feeLedgerMatchesConfig = fAccConfigBig === fAccLedgerBig;
@@ -246,7 +243,6 @@ export async function computePlatformConservationAudit(dbClient = db) {
       hConfirmed: toPair(hConfirmedBig),
       tPending: toPair(tPendingBig),
       aCollectedValid: toPair(aCollectedValidBig),
-      legacyAdminLoad: toPair(legacyAdminLoadBig),
     },
     part1Digital: {
       formula: 'C_spend + C_locked + M_payable + F_acc + R_paid + P_settled = H_confirmed',

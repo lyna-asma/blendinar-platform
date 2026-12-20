@@ -749,6 +749,135 @@ export async function getCustomerNotifications({ customerUserId }, dbClient = db
 }
 
 /**
+ * Customer: Mark one or all notifications as read (`POST /api/customer/notifications/read`)
+ */
+export async function markCustomerNotificationsRead(
+  { customerUserId, notificationIds } = {},
+  dbClient = db
+) {
+  const parsedCustomerId = parsePositiveId(customerUserId, 'Invalid customer ID');
+
+  let updatedRows;
+  if (Array.isArray(notificationIds) && notificationIds.length > 0) {
+    const validIds = notificationIds.map((id) => parsePositiveId(id, 'Invalid notification ID'));
+    updatedRows = await dbClient
+      .update(userNotifications)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(userNotifications.userId, parsedCustomerId),
+          inArray(userNotifications.id, validIds)
+        )
+      )
+      .returning({ id: userNotifications.id });
+  } else {
+    updatedRows = await dbClient
+      .update(userNotifications)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(userNotifications.userId, parsedCustomerId),
+          eq(userNotifications.isRead, false)
+        )
+      )
+      .returning({ id: userNotifications.id });
+  }
+
+  return {
+    markedCount: updatedRows.length,
+    updatedIds: updatedRows.map((r) => r.id),
+  };
+}
+
+/**
+ * Agent/Admin: List open cash refund requests for the Agent's Fixed Office (`GET /api/agent/refunds`)
+ */
+export async function listAgentRefunds({ actorUserId, actorRole, status } = {}, dbClient = db) {
+  if (actorRole !== 'agent' && actorRole !== 'admin') {
+    throw createRefundError('Insufficient permissions', 403);
+  }
+  const parsedActorId = parsePositiveId(actorUserId, 'Invalid actor ID');
+
+  let officeIdFilter = null;
+  if (actorRole === 'agent') {
+    const [agentProfile] = await dbClient
+      .select()
+      .from(agentProfiles)
+      .where(eq(agentProfiles.userId, parsedActorId))
+      .limit(1);
+
+    if (!agentProfile || !agentProfile.active) {
+      throw createRefundError('Active agent profile required', 403);
+    }
+    if (agentProfile.agentType !== 'fixed_office' || !agentProfile.officeId) {
+      return { officeId: null, refunds: [] };
+    }
+    officeIdFilter = agentProfile.officeId;
+  }
+
+  const conditions = [];
+  if (officeIdFilter !== null) {
+    conditions.push(eq(refundRequests.officeId, officeIdFilter));
+  }
+  if (typeof status === 'string' && status.trim() !== '' && status !== 'all') {
+    const allowedStatuses = [
+      'locked_refund',
+      'scheduled_next_day_pickup',
+      'ready_for_pickup',
+      'paid',
+      'cancelled',
+      'expired',
+      'disputed',
+    ];
+    if (!allowedStatuses.includes(status)) {
+      throw createRefundError('Invalid refund status filter', 400);
+    }
+    conditions.push(eq(refundRequests.status, status));
+  } else {
+    conditions.push(inArray(refundRequests.status, OPEN_REFUND_STATUSES));
+  }
+
+  const rows = await dbClient
+    .select({
+      refund: refundRequests,
+      office: offices,
+      customer: {
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        passportVerified: users.passportVerified,
+        kycStatus: users.kycStatus,
+      },
+      passport: {
+        maskedHint: passportVerifications.maskedHint,
+        issuingCountry: passportVerifications.issuingCountry,
+        expiresAt: passportVerifications.expiresAt,
+      },
+    })
+    .from(refundRequests)
+    .innerJoin(offices, eq(refundRequests.officeId, offices.id))
+    .innerJoin(users, eq(refundRequests.customerId, users.id))
+    .leftJoin(passportVerifications, eq(passportVerifications.userId, users.id))
+    .where(and(...conditions))
+    .orderBy(asc(refundRequests.expiresAt), asc(refundRequests.id));
+
+  return {
+    officeId: officeIdFilter,
+    refunds: rows.map(({ refund, office, customer, passport }) => ({
+      ...serializeRefundRequest(refund, office),
+      customer,
+      passportSummary: passport
+        ? {
+            maskedHint: passport.maskedHint,
+            issuingCountry: passport.issuingCountry,
+            expiresAt: toIsoOrNull(passport.expiresAt),
+          }
+        : null,
+    })),
+  };
+}
+
+/**
  * Task 32: Admin funds/replenishes a Fixed-Location Office's petty-cash refund float (`O-09 Confirmed`)
  * (`POST /api/admin/offices/:officeId/refund-float`)
  */

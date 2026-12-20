@@ -13,6 +13,9 @@ import {
   platformConfig,
   topUps,
   paymentRequests,
+  checkoutSessions,
+  merchantProfiles,
+  merchantSubscriptions,
   transactions,
   idempotencyKeys,
   accountStatusAudits,
@@ -35,8 +38,11 @@ describe('Fixed Top-Up Presets & Agent Cash-Receipt Recording (Pending, Non-Spen
 
   const cleanDb = async () => {
     await db.delete(idempotencyKeys);
+    await db.delete(checkoutSessions);
     await db.delete(transactions);
     await db.delete(paymentRequests);
+    await db.delete(merchantSubscriptions);
+    await db.delete(merchantProfiles);
     await db.delete(topUps);
     await db.delete(platformConfig);
     await db.delete(accountStatusAudits);
@@ -244,15 +250,23 @@ describe('Fixed Top-Up Presets & Agent Cash-Receipt Recording (Pending, Non-Spen
     });
     expect(custBal.body.pendingTopUps[0].agent.verificationCode).toBe('AG-014');
 
-    // Customer tries to pay 2,000 DZD -> rejected because spendable balance is 0 DZD
-    const payCodeRes = await request(app)
-      .post('/api/merchant/payment-requests')
-      .set('Authorization', `Bearer ${merchantToken}`)
-      .send({ amountDinars: 2000 });
-    expect(payCodeRes.status).toBe(201);
+    // Customer tries to pay 2,000 DZD via Hosted Checkout -> rejected because spendable balance is 0 DZD
+    const [sessionRow] = await db
+      .insert(checkoutSessions)
+      .values({
+        sessionToken: 'cs_pending_block_test_1',
+        merchantId: merchantUser.id,
+        orderReference: 'ORD-PENDING-1',
+        amountCentimes: 200000,
+        returnUrl: 'https://shop.blendinar.test/return',
+        cancelUrl: 'https://shop.blendinar.test/cancel',
+        status: 'pending',
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      })
+      .returning();
 
     const confirmRes = await request(app)
-      .post(`/api/customer/payment-requests/${payCodeRes.body.code}/confirm`)
+      .post(`/api/customer/checkout/${sessionRow.sessionToken}/confirm`)
       .set('Authorization', `Bearer ${verifiedCustomerToken}`)
       .set('Idempotency-Key', 'pending-spend-block-1')
       .send({ password: 'any' });

@@ -3,6 +3,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
   assertCustomerTopUpKycEligible,
   getAgentCustomerKycDetails,
+  listPendingAgentKycCustomers,
   reviewCustomerPassportKyc,
 } from '../services/kyc.js';
 import { getAgentOwnProfile } from '../services/agent.js';
@@ -12,7 +13,11 @@ import {
   recordAgentCashTopUp,
 } from '../services/topup.js';
 import { submitAgentHandIn, listAgentHandIns } from '../services/handin.js';
-import { inspectRefundForAgent, disburseCashRefund } from '../services/refund.js';
+import {
+  inspectRefundForAgent,
+  listAgentRefunds,
+  disburseCashRefund,
+} from '../services/refund.js';
 
 const router = Router();
 
@@ -33,6 +38,23 @@ router.get('/profile', async (req, res) => {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Error fetching agent profile:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/agent/kyc/pending
+ * Lists customers waiting in prechecked_pending_agent (masked passport summary only)
+ */
+router.get('/kyc/pending', async (_req, res) => {
+  try {
+    const result = await listPendingAgentKycCustomers();
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error listing pending KYC customers:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -199,6 +221,27 @@ router.post('/hand-ins', async (req, res) => {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Error submitting agent hand-in:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/agent/refunds
+ * List open cash refund requests for the Agent's Fixed Office
+ */
+router.get('/refunds', async (req, res) => {
+  try {
+    const result = await listAgentRefunds({
+      actorUserId: req.user.id,
+      actorRole: req.user.role,
+      status: req.query.status,
+    });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Error listing agent refunds:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

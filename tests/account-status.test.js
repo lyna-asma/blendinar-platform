@@ -13,10 +13,12 @@ import {
   idempotencyKeys,
   passportVerifications,
   accountStatusAudits,
+  merchantProfiles,
+  merchantSubscriptions,
+  checkoutSessions,
 } from '../src/db/schema.js';
 import { generateToken, requireAuth } from '../src/middleware/auth.js';
-import { confirmPaymentRequest, createPaymentRequest } from '../src/services/payment.js';
-import { merchantTopUp } from '../src/services/wallet.js';
+import { confirmCheckoutSession } from '../src/services/checkout.js';
 
 const PASSWORD = 'Password123!';
 
@@ -24,8 +26,11 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
   const cleanDb = async () => {
     await db.delete(accountStatusAudits);
     await db.delete(idempotencyKeys);
+    await db.delete(checkoutSessions);
     await db.delete(paymentRequests);
     await db.delete(transactions);
+    await db.delete(merchantSubscriptions);
+    await db.delete(merchantProfiles);
     await db.delete(wallets);
     await db.delete(otpCodes);
     await db.delete(passportVerifications);
@@ -101,22 +106,49 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
         description,
       });
     }
-    return { admin, merchant, karim };
+    const [merchantProfile] = await db
+      .insert(merchantProfiles)
+      .values({
+        userId: merchant.user.id,
+        businessName: 'Shop Demo',
+        websiteUrl: 'https://shop.blendinar.test',
+        websiteDomain: 'shop.blendinar.test',
+        category: 'Retail',
+        ccpAccountDetails: '007999990000123456',
+        verificationStatus: 'verified',
+      })
+      .returning();
+    await db.insert(merchantSubscriptions).values({
+      merchantId: merchant.user.id,
+      monthlyFeeCentimes: 200000,
+      status: 'active',
+      currentPeriodStart: new Date(),
+      currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    });
+    return { admin, merchant, merchantProfile, karim };
   }
 
-  async function newCode(merchant, amountDinars = 1000) {
-    const res = await request(app)
-      .post('/api/merchant/payment-requests')
-      .set(auth(merchant))
-      .send({ amountDinars });
-    expect(res.status).toBe(201);
-    return res.body.code;
+  let sessionSeq = 0;
+  async function newSession(merchant, amountDinars = 1000) {
+    sessionSeq += 1;
+    const token = `cs_acct_status_${Date.now()}_${sessionSeq}`;
+    await db.insert(checkoutSessions).values({
+      sessionToken: token,
+      merchantId: merchant.user.id,
+      orderReference: `ORD-${sessionSeq}`,
+      amountCentimes: amountDinars * 100,
+      returnUrl: 'https://shop.blendinar.test/return',
+      cancelUrl: 'https://shop.blendinar.test/cancel',
+      status: 'pending',
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+    });
+    return token;
   }
 
   describe('Scenario 10: suspend -> Read-Only Mode -> reactivate', () => {
     it('keeps balance and ledger intact, allows read-only GETs, blocks the rest, then reactivates', async () => {
       const { admin, merchant, karim } = await seedScenario();
-      const code = await newCode(merchant);
+      const sessionToken = await newSession(merchant);
       const ledgerBefore = await ledgerCount();
 
       const sus = await suspend(admin, karim);
@@ -178,16 +210,26 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
         const kyc = await request(app).get('/api/customer/kyc/passport').set(h);
         expect(kyc.status).toBe(200);
         expect(kyc.body.topUpEligible).toBe(false);
+
+        const topUpsRes = await request(app).get('/api/customer/top-ups').set(h);
+        expect(topUpsRes.status).toBe(200);
+
+        const refundsRes = await request(app).get('/api/customer/refunds').set(h);
+        expect(refundsRes.status).toBe(200);
+
+        const notifRes = await request(app).get('/api/customer/notifications').set(h);
+        expect(notifRes.status).toBe(200);
       }
 
       // Everything else is 403
       const blocked = [
-        request(app).get(`/api/customer/payment-requests/${code}`).set(auth(karim)),
+        request(app).get(`/api/customer/checkout/${sessionToken}`).set(auth(karim)),
         request(app)
-          .post(`/api/customer/payment-requests/${code}/confirm`)
+          .post(`/api/customer/checkout/${sessionToken}/confirm`)
           .set(auth(karim))
           .send({ password: PASSWORD }),
         request(app).post('/api/customer/kyc/passport/precheck').set(auth(karim)).send({}),
+        request(app).post('/api/customer/notifications/read').set(auth(karim)).send({}),
         request(app).patch('/api/customer/profile').set(auth(karim)).send({ name: 'X' }),
         request(app).post('/api/auth/phone/send-otp').set(auth(karim)).send({ phone: '0661999999' }),
         request(app).post('/api/auth/verify-phone').set(auth(karim)).send({ otp: '123456' }),
@@ -221,7 +263,7 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
 
       // Existing JWT can pay again
       const pay = await request(app)
-        .post(`/api/customer/payment-requests/${code}/confirm`)
+        .post(`/api/customer/checkout/${sessionToken}/confirm`)
         .set(auth(karim))
         .send({ password: PASSWORD });
       expect(pay.status).toBe(200);
@@ -273,7 +315,7 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
       expect(ok.status).toBe(200);
       const ghostSuspended = generateToken({ id: 987655, role: 'customer', name: 'Ghost', status: 'suspended' });
       const blocked = await request(app)
-        .get('/api/customer/payment-requests/ABC123')
+        .get('/api/customer/checkout/cs_ghost_1')
         .set({ Authorization: `Bearer ${ghostSuspended}` });
       expect(blocked.status).toBe(403);
       expect(blocked.body.error).toBe('Account suspended');
@@ -286,13 +328,12 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
       await suspend(admin, agent);
 
       const m1 = await request(app)
-        .post('/api/merchant/payment-requests')
-        .set(auth(merchant))
-        .send({ amountDinars: 1500 });
+        .get('/api/merchant/profile')
+        .set(auth(merchant));
       const m2 = await request(app)
-        .post('/api/merchant/top-up')
+        .post('/api/merchant/api-keys')
         .set(auth(merchant))
-        .send({ customerPhone: '0661000000', amountDinars: 500 });
+        .send({ label: 'Test' });
       const a1 = await request(app).get(`/api/agent/kyc/customers/${merchant.user.id}`).set(auth(agent));
       const a2 = await request(app)
         .post('/api/agent/top-ups/check-eligibility')
@@ -333,9 +374,9 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
   describe('Idempotency-before-replay & defense in depth', () => {
     it('suspended customer replaying a completed Idempotency-Key gets 403, never the cached 200', async () => {
       const { admin, merchant, karim } = await seedScenario();
-      const code = await newCode(merchant);
+      const sessionToken = await newSession(merchant);
       const first = await request(app)
-        .post(`/api/customer/payment-requests/${code}/confirm`)
+        .post(`/api/customer/checkout/${sessionToken}/confirm`)
         .set(auth(karim))
         .set('Idempotency-Key', 'pay-karim-1')
         .send({ password: PASSWORD });
@@ -345,7 +386,7 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
       await suspend(admin, karim);
 
       const replay = await request(app)
-        .post(`/api/customer/payment-requests/${code}/confirm`)
+        .post(`/api/customer/checkout/${sessionToken}/confirm`)
         .set(auth(karim))
         .set('Idempotency-Key', 'pay-karim-1')
         .send({ password: PASSWORD });
@@ -355,8 +396,8 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
       // Service layer: suspended check precedes password and idempotency
       for (const password of [PASSWORD, 'WrongPassword!']) {
         await expect(
-          confirmPaymentRequest({
-            code,
+          confirmCheckoutSession({
+            sessionId: sessionToken,
             customerUserId: karim.user.id,
             password,
             idempotencyKey: 'pay-karim-1',
@@ -367,20 +408,25 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
       expect((await getWallet(karim.wallet.id)).balance).toBe(100000);
     });
 
-    it('createPaymentRequest and merchantTopUp reject suspended actors at service level', async () => {
+    it('confirmCheckoutSession rejects suspended merchant or customer at service level', async () => {
       const { admin, merchant, karim } = await seedScenario();
+      const s1 = await newSession(merchant);
       await suspend(admin, merchant);
       await expect(
-        createPaymentRequest({ merchantId: merchant.user.id, amountDinars: 1500 })
-      ).rejects.toMatchObject({ statusCode: 403, message: 'Account suspended' });
+        confirmCheckoutSession({
+          sessionId: s1,
+          customerUserId: karim.user.id,
+          password: PASSWORD,
+        })
+      ).rejects.toMatchObject({ statusCode: 403 });
 
       await reactivate(admin, merchant);
       await suspend(admin, karim);
       await expect(
-        merchantTopUp({
-          merchantUserId: merchant.user.id,
-          customerPhone: karim.user.phone,
-          amountDinars: 500,
+        confirmCheckoutSession({
+          sessionId: s1,
+          customerUserId: karim.user.id,
+          password: PASSWORD,
         })
       ).rejects.toMatchObject({ statusCode: 403, message: 'Account suspended' });
       expect((await getWallet(karim.wallet.id)).balance).toBe(200000);
@@ -491,7 +537,7 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
       const before = await total();
       const ledgerBefore = await ledgerCount();
       await suspend(admin, karim);
-      await request(app).post('/api/customer/payment-requests/ABC123/confirm').set(auth(karim)).send({ password: PASSWORD });
+      await request(app).post('/api/customer/checkout/cs_blocked_1/confirm').set(auth(karim)).send({ password: PASSWORD });
       expect(await total()).toBe(before);
       await reactivate(admin, karim);
       expect(await total()).toBe(before);
@@ -501,10 +547,10 @@ describe('Customer Account Status, live requireAuth & Read-Only Mode (Task 21, O
 
     it('suspend racing a confirmation never leaves a suspended customer charged after the suspend commits', async () => {
       const { admin, merchant, karim } = await seedScenario();
-      const code = await newCode(merchant);
+      const sessionToken = await newSession(merchant);
       const [pay, sus] = await Promise.all([
         request(app)
-          .post(`/api/customer/payment-requests/${code}/confirm`)
+          .post(`/api/customer/checkout/${sessionToken}/confirm`)
           .set(auth(karim))
           .send({ password: PASSWORD }),
         suspend(admin, karim),

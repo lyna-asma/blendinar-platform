@@ -1,6 +1,6 @@
 # 01 — System Architecture & Layered Design
 
-## 1. The Big Picture: A "Layered Monolith" (`next-product`: Baseline v0 + Tasks 16–26)
+## 1. The Big Picture: A "Layered Monolith" (`next-product`: Blendinar v1 Backend + Task 13A UI)
 
 This codebase is structured as a **Modular Layered Monolith**:
 * **Monolith** means the entire backend runs inside **one single Node.js program** rather than separate microservices.
@@ -32,14 +32,14 @@ flowchart TD
         AcctSvc["account-status.js (Suspend, reactivate, audits & Read-Only profile)"]
         AgentSvc["agent.js (Offices, agents, 50k/250k exposure caps, directory & verify)"]
         TopUpSvc["topup.js & handin.js (Presets, pending top-ups, Option B hand-ins & shortages)"]
-        WalletSvc["wallet.js (Balances, history, wallet init, shop load/top-up)"]
-        PaySvc["payment.js (6-char payment codes & confirmation)"]
+        WalletSvc["wallet.js (Balances, history, wallet init)"]
+        CheckoutSvc["checkout.js (Merchant API keys, Hosted Checkout, 2% fee)"]
         ValSvc["validation.js (Whole-DZD & MAX_SAFE_DINARS checks)"]
     end
 
     subgraph Data_Layer ["Layer 4: Database (src/db/) — Permanent Storage"]
         Drizzle["Drizzle ORM (Translates JS to SQL)"]
-        Schema["schema.js (15 tables: users, offices, agent_profiles, top_ups, cash_hand_ins, etc.)"]
+        Schema["schema.js (27 tables: users, offices, agent_profiles, top_ups, cash_hand_ins, etc.)"]
         PG[("PostgreSQL 16 Database")]
     end
 
@@ -58,25 +58,25 @@ flowchart TD
     AuthSvc --> Drizzle
 
     CustR --> AuthMW --> RoleMW --> WalletSvc
-    CustR --> PaySvc
+    CustR --> CheckoutSvc
     CustR --> PassportSvc
     CustR --> AcctSvc
     AgentR --> AuthMW --> RoleMW --> PassportSvc
     MerchR --> AuthMW --> RoleMW --> WalletSvc
-    MerchR --> PaySvc
+    MerchR --> CheckoutSvc
     AdminR --> AuthMW --> RoleMW --> WalletSvc
     AdminR --> PassportSvc
     AdminR --> AcctSvc
     AcctSvc --> WalletSvc
     AcctSvc --> Drizzle
-    PaySvc --> ValSvc
+    CheckoutSvc --> ValSvc
     WalletSvc --> ValSvc
     PassportSvc --> OtpSvc
 
     OtpSvc --> Drizzle
     PassportSvc --> Drizzle
     WalletSvc --> Drizzle
-    PaySvc --> Drizzle
+    CheckoutSvc --> Drizzle
     Drizzle --> Schema --> PG
 ```
 
@@ -118,8 +118,6 @@ flowchart TD
 | `/api/customer/balance` | `GET` | `customer` | Returns `{ balanceDinars, balanceCentimes }` when active; when suspended, returns separated balance fields (`spendableBalance*`, `pendingTopUps*`, `lockedRefundBalance*`) plus `status: 'suspended'`, `readOnly: true`, `suspendedAt`, `suspendedReason`, and `suspensionNotice` (allowed in Read-Only Mode, Task 21). |
 | `/api/customer/transactions` | `GET` | `customer` | Returns customer's chronological ledger history; when suspended, stays readable in Read-Only Mode with `X-Account-Status: suspended`, `X-Account-Read-Only: true`, and `X-Suspension-Reason` headers (Task 21). |
 | `/api/customer/profile` | `GET` | `customer` | Returns safe customer profile (`passwordHash` excluded), `status`, `readOnly`, `suspension` details (`reason`, `suspendedAt`, `appealNotice`, `inFlightHoldNotice` or `null`), and separated balances (allowed in Read-Only Mode, Task 21). |
-| `/api/customer/payment-requests/:code` | `GET` | `customer` | Previews shop name and amount for an active 5-min code (blocked `403 Account suspended` if suspended). |
-| `/api/customer/payment-requests/:code/confirm` | `POST` | `customer` | Password-confirms payment with scoped `(user_id, endpoint, key)` idempotency + `request_hash` (Task 16); rejects suspended customers `403 Account suspended` ahead of password & idempotency replay (Task 21). |
 | `/api/customer/kyc/passport` | `GET` | `customer` | Returns customer KYC status, `topUpEligible`, and masked verification summary (no hash/MRZ/passport number/photos, Task 20; allowed in Read-Only Mode, Task 21). |
 | `/api/customer/kyc/passport/precheck` | `POST` | `customer` | Step 1 ICAO TD3 2-line MRZ pre-scan: check digits, expiry, name match, unique SHA-256 `(country:number)` hash (`201` -> `prechecked_pending_agent` / `pending_admin_review`; `200` on `passport_rejected` resubmission, Task 20). |
 | `/api/customer/agents/directory` | `GET` | `customer` | Returns active Fixed-Location Offices and active non-suspended employee Agents with public contact/hours/location and anti-impersonation notice (Task 23). |
@@ -137,7 +135,7 @@ flowchart TD
 | `/api/admin/shortage-audits` | `GET` | `admin` | Lists immutable cash shortage & reconciliation audit records (Task 26). |
 | `/api/admin/risk-flags` | `GET` | `admin` | Lists informational-only risk flags (`cash_shortage`, `high_exposure`, `overdue_hand_in`; never auto-bans, Task 26). |
 | `/api/admin/risk-flags/:flagId/acknowledge` | `POST` | `admin` | Marks an informational risk flag acknowledged by Admin (Task 26). |
-| `/api/customer/top-ups` | `GET` | `customer` | Returns customer's Option B top-ups (`pending_hand_in` vs `confirmed`) with agent identity (Task 24). |
+| `/api/customer/top-ups` | `GET` | `customer` | Returns customer's Option B top-ups (`pending_hand_in` vs `confirmed`) with agent identity (Task 24; allowed in Read-Only Mode). |
 | `/api/admin/config/top-up-presets` | `GET`, `PUT` | `admin` | Views or updates centralized active fixed cash top-up presets (Task 24). |
 | `/api/admin/offices` | `GET`, `POST` | `admin` | Lists or creates Fixed-Location Offices ("Partner Points") with default `250,000 DZD` cash exposure limit (`O-04`, Task 22). |
 | `/api/admin/offices/:officeId` | `PATCH` | `admin` | Updates Fixed-Location Office details, active flag, or cash exposure limit (Task 22). |
@@ -170,16 +168,29 @@ flowchart TD
 | `/api/merchant/payouts` | `GET` | `merchant` | Returns authenticated merchant's isolated CCP payout history and current unpaid payable balance (Task 30). |
 | `/api/customer/refunds` | `GET`, `POST` | `customer` | Lists customer cash refunds + persistent Pre-Departure Planning Banner, or requests a `0 DZD`-fee cash refund at a Fixed-Location Office — immediately locking `Spendable -> Locked Refund Balance` (`<= 20k` walk-in petty float vs `> 20k` / low-float `scheduled_next_day_pickup`, Task 31, `O-09`, `O-10`). |
 | `/api/customer/refunds/:refundId/cancel`, `/api/customer/refunds/:refundId/dispute` | `POST` | `customer` | Self-cancels an uncollected refund (`< 72h`) unlocking funds back to `Spendable Balance`, or escalates a cash-handover dispute to Admin review without auto-banning (Tasks 31–32, `O-10`). |
-| `/api/customer/notifications` | `GET` | `customer` | Returns customer in-app bell/feed notifications (`ready_for_pickup at [Fixed Office]`, pre-72h expiry reminder, etc., Tasks 31–32). |
+| `/api/customer/notifications` | `GET` | `customer` | Returns customer in-app bell/feed notifications (`ready_for_pickup at [Fixed Office]`, pre-72h expiry reminder, etc., Tasks 31–32; allowed in Read-Only Mode). |
+| `/api/customer/notifications/read` | `POST` | `customer` | Marks one (`notificationIds`) or all customer notifications as read so the bell unread badge resets cleanly. |
+| `/api/agent/kyc/pending` | `GET` | `agent`, `admin` | Lists customers waiting in `prechecked_pending_agent` with masked passport summaries only (no hash, raw MRZ, passport number, or photos). |
+| `/api/agent/refunds` | `GET` | `agent`, `admin` | Lists open cash refund requests scoped to the active Fixed-Location Office (returns empty list for individual agents). |
+| `/api/admin/users` | `GET` | `admin` | Safe user directory with optional `?role=`, `?status=`, and `?search=` filters (never returns `passwordHash`). |
 | `/api/agent/refunds/:identifier`, `/api/agent/refunds/:refundId/pay` | `GET`, `POST` | `agent`, `admin` | Inspects active refund + customer masked passport summary side-by-side, and disburses physical DZD cash (`status: paid`, clearing `Locked Refund Balance` and debiting Fixed-Office petty float or Admin-funded batch, Task 32). |
 | `/api/admin/offices/:officeId/refund-float`, `/api/admin/refunds/:refundId/fund`, `/api/admin/refunds/sweep-expired`, `/api/admin/refunds` | `GET`, `POST` | `admin` | Replenishes Fixed-Office petty-cash refund float, funds `scheduled_next_day_pickup -> ready_for_pickup` (emitting customer notification), sweeps 72h expiry / pre-72h reminders, and lists all refunds (Tasks 31–32). |
 | `/api/admin/conservation` | `GET` | `admin` | Live Two-Part Financial Conservation & Unified Reconciliation Identity diagnostic computed strictly in integer centimes (`digitalConserved`, `cashCustodyConserved`, `unifiedConserved`, `negativeBalancesCount`, Task 33). |
 | `/api/admin/transactions`, `/api/admin/risk-queue` | `GET` | `admin` | Filterable platform-wide append-only ledger search (`?type=`, `?userId=`, `?minAmountDinars=`) and unified informational operational/risk queue including overdue `> 24h` hand-in flag scan (Task 33). |
-| `/api/merchant/payment-requests` | `POST` | `merchant` | Creates a 6-character single-use 5-minute payment code (`403 Account suspended` if merchant suspended; Cohort v0 compatibility). |
-| `/api/merchant/top-up` | `POST` | `merchant` | Credits customer wallet from shop balance (Cohort v0 model; enforces Task 20 KYC gate when `kyc_status != 'unverified_passport'` and rejects suspended merchant/customer `403 Account suspended`; replaced in M4). |
-| `/api/admin/shops/:merchantId/load` | `POST` | `admin` | Loads new simulated funds into a shop wallet (Cohort v0; replaced in M4). |
 
-*(Implemented & verified test coverage on `next-product`: **28 test files / 236 automated tests** across Cohort Baseline v0 + Milestones 1–8 & Milestone 9 Backend `Tasks 33–34`.)*
+### Retired Cohort Baseline v0 Endpoints (Removed on `next-product` per `O-12`)
+
+The following 5 Cohort Baseline v0 endpoints remain preserved on branch `main` (and historical migrations `drizzle/0000`–`0003` remain immutable), and have been removed from the active `next-product` codebase because Blendinar v1 replaces them:
+
+| Retired Endpoint | Original Cohort v0 Role | Replaced By in Blendinar v1 |
+| :--- | :--- | :--- |
+| `POST /api/admin/shops/:merchantId/load` | Admin loaded prepaid float into a shop wallet | Option B Cash Hand-In (`POST /api/agent/hand-ins` + `POST /api/admin/hand-ins/:handInId/confirm`) |
+| `POST /api/merchant/top-up` | Merchant topped up customer from shop float | Employee Agent Pending Cash Top-Up (`POST /api/agent/top-ups`) |
+| `POST /api/merchant/payment-requests` | 6-character payment code generation | Hosted Checkout Session API (`POST /api/merchant/checkout-sessions`) |
+| `GET /api/customer/payment-requests/:code` | 6-character payment code lookup | Hosted Checkout Inspection (`GET /api/customer/checkout/:sessionId`) |
+| `POST /api/customer/payment-requests/:code/confirm` | 6-character payment code confirmation | Hosted Checkout Confirmation (`POST /api/customer/checkout/:sessionId/confirm`) |
+
+*(See [`docs/06-devops-testing-and-workflow.md`](./06-devops-testing-and-workflow.md) for the exact list of retired Cohort v0 test files and migrated Task 16 tests.)*
 
 ---
 

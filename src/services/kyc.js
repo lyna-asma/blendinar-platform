@@ -621,6 +621,60 @@ export async function listAdminKycReviews({ status } = {}, dbClient = db) {
 }
 
 /**
+ * Agent: GET /api/agent/kyc/pending
+ * Lists customers waiting in `prechecked_pending_agent` with masked passport summaries only
+ * (zero hash, raw MRZ, passport number, or photos) so Agents can pick a customer in the portal.
+ */
+export async function listPendingAgentKycCustomers(dbClient = db) {
+  const rows = await dbClient
+    .select({
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      status: users.status,
+      emailVerified: users.emailVerified,
+      passportVerified: users.passportVerified,
+      kycStatus: users.kycStatus,
+      verification: {
+        id: passportVerifications.id,
+        userId: passportVerifications.userId,
+        maskedHint: passportVerifications.maskedHint,
+        issuingCountry: passportVerifications.issuingCountry,
+        expiresAt: passportVerifications.expiresAt,
+        verificationStatus: passportVerifications.verificationStatus,
+        anomalyReason: passportVerifications.anomalyReason,
+        verifiedByAgentId: passportVerifications.verifiedByAgentId,
+        verifiedAt: passportVerifications.verifiedAt,
+        rejectionReason: passportVerifications.rejectionReason,
+        updatedAt: passportVerifications.updatedAt,
+        createdAt: passportVerifications.createdAt,
+      },
+    })
+    .from(passportVerifications)
+    .innerJoin(users, eq(passportVerifications.userId, users.id))
+    .where(
+      and(
+        eq(users.role, 'customer'),
+        eq(passportVerifications.verificationStatus, 'prechecked_pending_agent')
+      )
+    )
+    .orderBy(desc(passportVerifications.updatedAt), desc(passportVerifications.id));
+
+  return {
+    pendingCustomers: rows.map((row) => ({
+      userId: row.userId,
+      name: row.name,
+      email: row.email,
+      status: row.status,
+      emailVerified: Boolean(row.emailVerified),
+      passportVerified: Boolean(row.passportVerified),
+      kycStatus: row.kycStatus,
+      verification: serializeVerification(row.verification),
+    })),
+  };
+}
+
+/**
  * Stage 3 Top-Up Eligibility Gate:
  * Used by POST /api/agent/top-ups/check-eligibility and future Option B top-up flows.
  */

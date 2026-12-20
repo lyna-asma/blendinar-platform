@@ -1267,14 +1267,6 @@ describe('Task 20: Two-Step Hybrid Passport KYC Real-DB Integration Tests', () =
         emailVerified: true,
       });
 
-      // Legacy merchantTopUp rejects prechecked_pending_agent with 403
-      const legacyBlocked = await request(app)
-        .post('/api/merchant/top-up')
-        .set('Authorization', `Bearer ${merchant.token}`)
-        .send({ customerPhone: '0550123456', amountDinars: 1000 });
-      expect(legacyBlocked.status).toBe(403);
-      expect(legacyBlocked.body.error).toBe('Passport verification is not approved for top-up');
-
       // Validate input edge cases on check-eligibility
       expect(
         (
@@ -1317,7 +1309,7 @@ describe('Task 20: Two-Step Hybrid Passport KYC Real-DB Integration Tests', () =
         ).status
       ).toBe(400);
 
-      // Approve customer -> both check-eligibility and legacy merchantTopUp succeed
+      // Approve customer -> check-eligibility succeeds
       await request(app)
         .post(`/api/agent/kyc/customers/${custPrecheck.user.id}/decision`)
         .set('Authorization', `Bearer ${agent.token}`)
@@ -1329,12 +1321,6 @@ describe('Task 20: Two-Step Hybrid Passport KYC Real-DB Integration Tests', () =
         .send({ customerId: custPrecheck.user.id, customerEmail: 'stage3.precheck@example.com' });
       expect(eligOk.status).toBe(200);
       expect(eligOk.body.eligible).toBe(true);
-
-      const legacyOk = await request(app)
-        .post('/api/merchant/top-up')
-        .set('Authorization', `Bearer ${merchant.token}`)
-        .send({ customerPhone: '0550123456', amountDinars: 1000 });
-      expect(legacyOk.status).toBe(200);
 
       // Active verified customer passes assertCustomerTopUpKycEligible
       await expect(

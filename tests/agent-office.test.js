@@ -233,9 +233,8 @@ describe('Employee Agent Role, Fixed Offices vs. Individual Agents & Exposure Li
       expect(custRoute.status).toBe(403);
 
       const merchRoute = await request(app)
-        .post('/api/merchant/payment-requests')
-        .set('Authorization', `Bearer ${agentToken}`)
-        .send({ amountDinars: 1000 });
+        .get('/api/merchant/api-keys')
+        .set('Authorization', `Bearer ${agentToken}`);
       expect(merchRoute.status).toBe(403);
 
       const adminRoute = await request(app)

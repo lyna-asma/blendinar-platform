@@ -45,6 +45,9 @@ const SUSPENDED_GET_ALLOWLIST = new Set([
   '/api/customer/transactions',
   '/api/customer/profile',
   '/api/customer/kyc/passport',
+  '/api/customer/top-ups',
+  '/api/customer/refunds',
+  '/api/customer/notifications',
 ]);
 
 function normalizePathname(originalUrl) {
