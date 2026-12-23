@@ -4,6 +4,7 @@ import Modal from '../../components/Modal.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import { apiFetch } from '../../lib/api.js';
 import { formatDateTime, formatDzd, formatExpiryCountdown } from '../../lib/format.js';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 export default function RefundsSection({
   token,
@@ -13,6 +14,7 @@ export default function RefundsSection({
   readOnly,
   onRefresh,
 }) {
+  const { t } = useLanguage();
   const [officeId, setOfficeId] = useState('');
   const [amountDinars, setAmountDinars] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -115,11 +117,8 @@ export default function RefundsSection({
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
-        <p className="font-semibold">Pre-Departure Refund Planning Notice (O-09 Confirmed)</p>
-        <p className="mt-1 text-xs leading-relaxed">
-          {refundData?.preDepartureBanner ||
-            'Walk-in cash refunds up to 20,000 DZD are paid from Fixed-Location Office petty float while supplies last. Refunds above 20,000 DZD (or when office float is low) schedule a next-day pickup funded by Admin treasury — please request refunds at least 24 hours before departing Algeria.'}
-        </p>
+        <p className="font-semibold">{t('cust.refundNoticeTitle')}</p>
+        <p className="mt-1 text-xs leading-relaxed">{t('cust.refundNoticeBody')}</p>
       </section>
 
       {error && (
@@ -145,9 +144,7 @@ export default function RefundsSection({
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
           <div className="flex items-center gap-2">
             <Banknote className="h-5 w-5 text-indigo-700" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-slate-900">
-              Request Pre-Departure Cash Refund (0 DZD Fee)
-            </h2>
+            <h2 className="text-lg font-bold text-slate-900">{t('refund.requestTitle')}</h2>
           </div>
           <p className="mt-1 text-sm text-slate-600">
             Available Spendable Balance: <strong>{formatDzd(spendableDinars)}</strong>. Pending
@@ -157,7 +154,7 @@ export default function RefundsSection({
           <form onSubmit={openConfirmModal} className="mt-4 grid gap-4 sm:grid-cols-3">
             <div>
               <label htmlFor="ref-office" className="block text-sm font-medium text-slate-800">
-                Pickup Fixed Office
+                {t('refund.officeLabel')}
               </label>
               <select
                 id="ref-office"
@@ -175,7 +172,7 @@ export default function RefundsSection({
             </div>
             <div>
               <label htmlFor="ref-amount" className="block text-sm font-medium text-slate-800">
-                Amount (whole DZD)
+                {t('refund.amountLabel')}
               </label>
               <input
                 id="ref-amount"
@@ -195,7 +192,7 @@ export default function RefundsSection({
                 disabled={offices.length === 0}
                 className="flex w-full min-h-11 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-60"
               >
-                Review & Lock Refund
+                {t('refund.reviewBtn')}
               </button>
             </div>
           </form>
@@ -203,7 +200,7 @@ export default function RefundsSection({
       )}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-slate-900">Your Refund Requests</h2>
+        <h2 className="text-lg font-bold text-slate-900">{t('refund.yourList')}</h2>
         {refunds.length === 0 ? (
           <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
             No cash refund requests yet.
@@ -213,12 +210,12 @@ export default function RefundsSection({
             <table className="w-full text-start text-sm">
               <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="py-2.5 pe-4 text-start">Pickup Code</th>
-                  <th className="py-2.5 pe-4 text-start">Amount</th>
-                  <th className="py-2.5 pe-4 text-start">Office</th>
-                  <th className="py-2.5 pe-4 text-start">Status</th>
-                  <th className="py-2.5 pe-4 text-start">72h Window</th>
-                  <th className="py-2.5 text-end">Actions</th>
+                  <th className="py-2.5 pe-4 text-start">{t('refund.pickupCode')}</th>
+                  <th className="py-2.5 pe-4 text-start">{t('common.amount')}</th>
+                  <th className="py-2.5 pe-4 text-start">{t('common.office')}</th>
+                  <th className="py-2.5 pe-4 text-start">{t('common.status')}</th>
+                  <th className="py-2.5 pe-4 text-start">{t('common.expiry')}</th>
+                  <th className="py-2.5 text-end">{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -264,7 +261,7 @@ export default function RefundsSection({
                               className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                             >
                               <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                              Cancel
+                              {t('common.cancel')}
                             </button>
                           )}
                           {canDispute && (
@@ -277,7 +274,7 @@ export default function RefundsSection({
                               className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100"
                             >
                               <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                              Dispute
+                              {t('refund.dispute')}
                             </button>
                           )}
                         </div>

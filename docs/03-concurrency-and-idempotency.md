@@ -1,6 +1,6 @@
 # 03 — Concurrency Control, Deadlock Prevention & Idempotency
 
-One of the hardest problems in financial software is **concurrency**—what happens when two requests hit the server at the exact same millisecond. This guide explains the concurrency shields built into Cohort Baseline v0 and the upgraded state machines and race protections planned for Blendinar v1.
+One of the hardest problems in financial software is **concurrency**—what happens when two requests hit the server at the exact same millisecond. This guide explains the concurrency shields, row locks, state machines, and race protections implemented across Cohort Baseline v0 (`main`) and Blendinar v1 (`next-product`).
 
 ---
 
@@ -45,7 +45,7 @@ sequenceDiagram
 
 A **deadlock** occurs when Transaction 1 holds Wallet A and waits for Wallet B while Transaction 2 holds Wallet B and waits for Wallet A.
 
-Both [`src/services/wallet.js`](../src/services/wallet.js) and [`src/services/payment.js`](../src/services/payment.js) prevent deadlocks by sorting wallet IDs from smallest to largest before calling `.for('update')`:
+Both [`src/services/checkout.js`](../src/services/checkout.js) and multi-row services ([`src/services/handin.js`](../src/services/handin.js), [`src/services/payout.js`](../src/services/payout.js), [`src/services/refund.js`](../src/services/refund.js)) prevent deadlocks by sorting wallet IDs from smallest to largest before calling `.for('update')`:
 
 ```javascript
 const walletIdsInOrder = [customerWallet.id, merchantWallet.id].sort((a, b) => a - b);
@@ -55,9 +55,9 @@ Every Blendinar v1 multi-row transaction extends this exact ascending lock-order
 
 ---
 
-## 3. Baseline Single-Use Payment Codes & State Machine (Cohort v0)
+## 3. Baseline Single-Use Payment Codes & State Machine (Historical Cohort v0 on `main`)
 
-In [`src/services/payment.js`](../src/services/payment.js), Cohort v0 payment codes use **Lock-Before-Mutate** (`FOR UPDATE` on `payment_requests`), **Lazy Expiration** (`now > expiresAt`), and human-friendly 6-character codes:
+In Cohort Baseline v0 (`src/services/payment.js` on `main`, retired on `next-product` per `O-12` and replaced by Hosted Checkout sessions in [`src/services/checkout.js`](../src/services/checkout.js)), payment codes used **Lock-Before-Mutate** (`FOR UPDATE` on `payment_requests`), **Lazy Expiration** (`now > expiresAt`), and human-friendly 6-character codes:
 
 ```mermaid
 stateDiagram-v2
@@ -72,16 +72,16 @@ stateDiagram-v2
 
 ## 4. Scoped Idempotency Keys, Auth-Before-Replay & Race Protection (`Task 16` Implemented)
 
-**Idempotency** ensures that if a client retries the exact same request (e.g., mobile network drop), the financial mutation runs **at most once** and returns the original receipt. **Task 16** upgrades [`src/db/schema.js`](../src/db/schema.js), [`drizzle/0004_elite_titania.sql`](../drizzle/0004_elite_titania.sql), [`src/services/payment.js`](../src/services/payment.js), and [`src/routes/customer.js`](../src/routes/customer.js) with four interlocking safeguards:
+**Idempotency** ensures that if a client retries the exact same request (e.g., mobile network drop), the financial mutation runs **at most once** and returns the original receipt. **Task 16** upgraded [`src/db/schema.js`](../src/db/schema.js), [`drizzle/0004_elite_titania.sql`](../drizzle/0004_elite_titania.sql), and [`src/routes/customer.js`](../src/routes/customer.js) (now wired into [`src/services/checkout.js`](../src/services/checkout.js) and [`src/services/refund.js`](../src/services/refund.js) on `next-product`) with four interlocking safeguards:
 
 1. **Composite `(user_id, endpoint, key)` Scoping (`idempotency_keys_user_endpoint_key_unique`):** Replaces the Cohort v0 global `UNIQUE(key)` constraint so different users or different endpoints can safely use the same `Idempotency-Key` string without collision (trimmed keys `<= 255` characters; non-string or oversized keys return `400`).
-2. **Authentication & Password Verification Strictly Before Replay:** `confirmPaymentRequest` resolves the customer user and executes `bcrypt.compare(password, customerUser.passwordHash)` (`401 Invalid password`) **before** opening the transaction or returning any cached receipt from `idempotency_keys`.
-3. **Payload Hash Verification (`request_hash`):** Computes `SHA-256` over canonical request parameters (`{ code }`, excluding `password` and test failure hooks) and rejects mismatched reuse of an existing `(user_id, endpoint, key)` with **`409 Idempotency key already used with different request parameters`**.
-4. **In-Transaction Advisory Serialization (`pg_advisory_xact_lock`):** Inside `db.transaction`, `confirmPaymentRequest` acquires `pg_advisory_xact_lock(CAST(userId AS integer), hashtext(CAST(endpoint || ':' || key AS text)))` **before** checking `idempotency_keys`. Concurrent identical-key `Promise.all` requests serialize deterministically: the first commits the payment and inserts the receipt; the second reads the committed receipt and replays `200` with zero double-charge. Failed/rolled-back attempts (`_testFailureAfterBalanceUpdate`) leave `idempotency_keys` clean for safe retries, and completed receipts replay `200` even after the underlying payment code's `expiresAt` passes.
+2. **Authentication & Password Verification Strictly Before Replay:** `confirmCheckoutSession` resolves the customer user and executes live suspension (`403`) + `bcrypt.compare(password, customerUser.passwordHash)` (`401 Invalid password`) **before** opening the transaction or returning any cached receipt from `idempotency_keys`.
+3. **Payload Hash Verification (`request_hash`):** Computes `SHA-256` over canonical request parameters (excluding `password` and test failure hooks) and rejects mismatched reuse of an existing `(user_id, endpoint, key)` with **`409 Idempotency key already used with different request parameters`**.
+4. **In-Transaction Advisory Serialization (`pg_advisory_xact_lock`):** Inside `db.transaction`, `confirmCheckoutSession` acquires `pg_advisory_xact_lock(CAST(userId AS integer), hashtext(CAST(endpoint || ':' || key AS text)))` **before** checking `idempotency_keys`. Concurrent identical-key `Promise.all` requests serialize deterministically: the first commits the payment and inserts the receipt; the second reads the committed receipt and replays `200` with zero double-charge. Failed/rolled-back attempts (`_testFailureAfterBalanceUpdate`) leave `idempotency_keys` clean for safe retries, and completed receipts replay `200` even after the underlying checkout session's `expiresAt` passes.
 
 ---
 
-## 5. Blendinar v1 Concurrency Sequences & State Machines *(Section 5.1 Implemented in Tasks 24–26; Remaining Planned in `_docs/tasks.md`)*
+## 5. Blendinar v1 Concurrency Sequences & State Machines *(Implemented in Tasks 24–32 & Verified in Task 34)*
 
 ### 5.1 Option B Top-Up & Admin Hand-In State Machine + Double-Confirm Protection (`Tasks 24–26` Implemented)
 

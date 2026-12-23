@@ -166,7 +166,7 @@ export default function PayoutsRefundsTab({ token, batches, refunds, onRefresh, 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Daily Simulated CCP Payout Batches (O-08)</h2>
+            <h2 className="text-lg font-bold text-slate-900">Daily Simulated CCP Payout Batches</h2>
             <p className="text-xs text-slate-600">Minimum threshold: 1,000 DZD (configurable in Config tab). All transfers are simulated.</p>
           </div>
           <form onSubmit={handlePrepareBatch} className="flex gap-2">
@@ -219,7 +219,7 @@ export default function PayoutsRefundsTab({ token, batches, refunds, onRefresh, 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Customer Cash Refunds &amp; 72h Expiry Sweep (O-09 / O-10)</h2>
+            <h2 className="text-lg font-bold text-slate-900">Customer Cash Refunds &amp; 72h Expiry Sweep</h2>
             <p className="text-xs text-slate-600">Fund scheduled next-day pickups to emit customer ready_for_pickup alerts.</p>
           </div>
           <button type="button" onClick={handleSweepExpired} className="min-h-10 rounded-lg border border-indigo-300 bg-indigo-50 px-4 text-xs font-semibold text-indigo-900 hover:bg-indigo-100">

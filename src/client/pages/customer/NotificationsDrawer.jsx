@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
 import Modal from '../../components/Modal.jsx';
 import { formatDateTime } from '../../lib/format.js';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 export default function NotificationsButton({
   notifications,
@@ -9,6 +10,7 @@ export default function NotificationsButton({
   markingRead,
   readOnly,
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
@@ -28,13 +30,11 @@ export default function NotificationsButton({
         )}
       </button>
 
-      <Modal open={open} title="Notifications & Reminders" onClose={() => setOpen(false)}>
+      <Modal open={open} title={t('notif.title')} onClose={() => setOpen(false)}>
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs text-slate-600">
-              {unreadCount > 0
-                ? `${unreadCount} unread alert(s)`
-                : 'You are all caught up on alerts.'}
+              {unreadCount > 0 ? `${unreadCount} unread` : t('notif.allCaughtUp')}
             </p>
             {unreadCount > 0 && !readOnly && (
               <button
@@ -44,15 +44,14 @@ export default function NotificationsButton({
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-60"
               >
                 <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                {markingRead ? 'Updating...' : 'Mark All Read'}
+                {markingRead ? t('common.saving') : t('notif.markAll')}
               </button>
             )}
           </div>
 
           {notifications.length === 0 ? (
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-              No notifications yet. Refund lock updates, next-day pickup alerts, and pre-72h expiry
-              reminders will appear here.
+              {t('notif.empty')}
             </p>
           ) : (
             <ul className="space-y-2.5">

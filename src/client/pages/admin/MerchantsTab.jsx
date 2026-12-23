@@ -75,7 +75,7 @@ export default function MerchantsTab({ token, merchants, onRefresh, onMessage, o
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
       <h2 className="text-lg font-bold text-slate-900">
-        Merchants, Manual Verification &amp; B2B Subscriptions (O-06b &amp; O-07)
+        Merchants, Verification &amp; Monthly Plans
       </h2>
       {merchants.length === 0 ? (
         <p className="mt-4 text-sm text-slate-500">No merchants registered yet.</p>

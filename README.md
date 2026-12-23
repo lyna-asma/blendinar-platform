@@ -33,7 +33,7 @@ Blendinar is a cash-to-digital wallet and hosted online-merchant checkout protot
 ## Current Project Status (`next-product`)
 
 - **Backend (Milestones 1–8 + M9 Audit): Complete.** All 4 roles, 27 PostgreSQL tables, 17 forward-only Drizzle migrations (`drizzle/0000`–`0016`), and 4 frontend helper endpoints are implemented.
-- **Frontend (All 5 React Portals — Tasks 13 & 14): Built.** Customer Portal (`/customer`), Hosted Checkout (`/checkout/:sessionId`), Agent Portal (`/agent`), Merchant Portal (`/merchant`), and Admin Dashboard (`/admin`) are built and pass `npm run build`. See **[docs/07-frontend-portals.md](./docs/07-frontend-portals.md)** for every page, tab, and button.
+- **Frontend (Public Landing Page + All 5 React Portals — Tasks 13 & 14): Built.** Includes the public **`/` Landing Page**, **`EN | FR`** language switcher, Customer Portal (`/customer`), Hosted Checkout (`/checkout/:sessionId`), Agent Portal (`/agent`), Merchant Portal (`/merchant`), and Admin Dashboard (`/admin`, with the `System Online` health pill), passing `npm run build`. See **[docs/07-frontend-portals.md](./docs/07-frontend-portals.md)** for every page, tab, and button.
 - **Cohort Baseline v0 Cleanup (`O-12`): Done.** The 5 old Cohort v0 endpoints (shop-float loads/top-ups and 6-char payment codes) and 4 v0-only test files were removed on `next-product` while staying untouched on branch `main` (and historical migrations `drizzle/0000`–`0003` remain unchanged). See [`docs/01-system-architecture.md`](./docs/01-system-architecture.md) and [`docs/06-devops-testing-and-workflow.md`](./docs/06-devops-testing-and-workflow.md) for the exact list.
 - **Automated Tests:** **25 test files / 154 real-PostgreSQL tests** on `next-product` (plus `npm run build` green).
 - **Next Up — Task 35:** Connect an external demonstration e-commerce website to Blendinar's Merchant API and Hosted Checkout redirect flow.
@@ -172,5 +172,5 @@ Per [`_docs/plan.md`](./_docs/plan.md) Section 9:
 - Agent payroll, salaries, or commissions (**Excluded**)
 - Real bank, BaridiMob, or Algérie Poste CCP API integrations (**Future**)
 - Multi-currency wallets, FX conversion, or international refunds (**Future**)
-- P2P transfers (`R10`), Admin erroneous-transaction reversals (`R11`), Support role, and Arabic/French localization (**Future**)
+- P2P transfers (`R10`), Admin erroneous-transaction reversals (`R11`), Support role, and Arabic localization (**Future** — `EN | FR` UI toggle is implemented)
 - AI Assistant / AI Milestone (**Dropped**)

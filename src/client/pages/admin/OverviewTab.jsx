@@ -72,15 +72,15 @@ export default function OverviewTab({ conservation, riskQueue, riskFlags, onAckn
 
         <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3 lg:grid-cols-5">
           {[
-            ['Spendable (C_spend)', b.cSpend],
-            ['Locked Refund (C_locked)', b.cLocked],
-            ['Merchant Payable (M_payable)', b.mPayable],
-            ['Accumulated Fees (F_acc)', b.fAcc],
-            ['Refunds Paid (R_paid)', b.rPaid],
-            ['CCP Settled (P_settled)', b.pSettled],
-            ['Pending Cash (T_pending)', b.tPending],
-            ['Confirmed In (H_confirmed)', b.hConfirmed],
-            ['Valid Collected (A_valid)', b.aCollectedValid],
+            ['Spendable Balances', b.cSpend],
+            ['Locked for Refunds', b.cLocked],
+            ['Merchant Payables', b.mPayable],
+            ['Platform Fees', b.fAcc],
+            ['Refunds Paid', b.rPaid],
+            ['CCP Payouts Settled', b.pSettled],
+            ['Pending Cash Deposits', b.tPending],
+            ['Confirmed Cash In', b.hConfirmed],
+            ['Valid Collected Cash', b.aCollectedValid],
           ].map(([label, pair]) => (
             <div key={label} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
               <dt className="text-[11px] text-slate-500">{label}</dt>

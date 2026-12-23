@@ -26,10 +26,12 @@ When you sign in, the backend gives you a JWT login token. The frontend saves th
 - If a user types a URL for a role they do not have (for example, a Customer typing `/admin`), the app redirects them back to their own home portal.
 
 Every page also shows:
-1. A yellow **Simulated Money Notice** at the top reminding everyone that all DZD balances and payouts are 100% fake.
-2. An **`EN | FR` language switcher** in the top bar (saved in `sessionStorage`, switches English and French immediately across banners, buttons, tabs, status badges, and headers).
+1. A calm **Demo Prototype** simulated-money notice at the top reminding everyone that all DZD balances and payouts are 100% fake.
+2. An **`EN | FR` language switcher** in the top bar (saved in `sessionStorage`, switches English and French across the Landing Page, Auth screens, headers, banners, status badges, Customer Portal & sub-sections, Hosted Checkout, and portal tabs/cards; some secondary inner Agent/Merchant/Admin form labels remain English).
 3. A minimal footer saying: *"Essential session storage only — no tracking cookies."*
-4. A **Refresh** button in the top bar (with a hover tooltip) that re-loads the latest data from the backend without refreshing the whole browser tab.
+4. A **Refresh** button in the top bar inside logged-in portals (with a hover tooltip) that reloads the latest data from the backend without refreshing the whole browser tab.
+
+*(Note: The **`System Online` / `System Offline`** backend health indicator is shown inside the **Admin Dashboard** header only — not in the public navbar — and internal spec codes such as `O-*` or `DEMO_MODE` are kept out of public/customer headings.)*
 
 ---
 
@@ -37,7 +39,7 @@ Every page also shows:
 
 | URL | Who Can Open It | Main File | What the Page Does |
 | :--- | :--- | :--- | :--- |
-| `/` | Anyone | `src/client/App.jsx` | Sends logged-in users to their own portal, or logged-out users to `/login`. |
+| `/` | Anyone | `src/client/pages/LandingPage.jsx` | Public landing page introducing Blendinar in 3 steps and 4 connected portals (logged-in users redirect straight to their own portal). |
 | `/login` | Public | `src/client/pages/AuthPages.jsx` | Sign in with email and password. Reads your role from PostgreSQL and opens the right portal automatically. |
 | `/register` | Public | `src/client/pages/AuthPages.jsx` | Create a **Customer / Tourist** account (default) or an **Online Merchant** account (asks for website URL, category, and CCP details). Employee Agents and Admins cannot sign up here. |
 | `/verify-otp` | Public | `src/client/pages/AuthPages.jsx` | Enter the 6-digit email verification code. In `DEMO_MODE`, includes a helper button to fetch the latest simulated code right inside the page. |
@@ -55,7 +57,7 @@ Every page also shows:
 ### A. Auth Pages (`src/client/pages/AuthPages.jsx`)
 - **Login (`POST /api/auth/login`):** Email + password login. Suspended users can still log in and are shown Read-Only Mode.
 - **Register (`POST /api/auth/register`):** Step 1 clearly asks you to pick **Customer / Tourist** or **Online Merchant**. Phone is optional for tourists without an Algerian SIM.
-- **Verify Email OTP (`POST /api/auth/verify-otp`, `GET /api/auth/otp/:target`):** Confirms your email and creates your `0 DZD` wallet.
+- **Verify Email OTP (`POST /api/auth/verify-otp`, `GET /api/auth/otp/:target`):** Confirms your email and creates your `0 DZD` wallet (includes the **Demo Verification Code Helper** when `DEMO_MODE=true`).
 - **Forgot Password (`POST /api/auth/recover-password/request`, `POST /api/auth/recover-password`):** Works only if you previously verified a backup phone number.
 
 ### B. Customer Portal (`/customer`)
@@ -130,11 +132,12 @@ src/client/
 │   ├── mrzDemo.js                  # Generates valid sample TD3 MRZ lines for local testing
 │   └── translations.js             # English and French text dictionary
 ├── components/
-│   ├── Layout.jsx                  # Simulated-money banner, header, /api/health pill, footer
+│   ├── Layout.jsx                  # Demo notice banner, clean navbar, EN/FR switcher, footer (exports ApiHealthBadge for Admin)
 │   ├── Modal.jsx                   # Accessible popup dialog (Escape to close)
-│   ├── StatusBadge.jsx             # Consistent color + icon + label badges
-│   └── DemoOtpHint.jsx             # DEMO_MODE helper to fetch simulated 6-digit OTPs
+│   ├── StatusBadge.jsx             # Consistent color + icon + label badges (EN / FR)
+│   └── DemoOtpHint.jsx             # Demo Verification Code Helper (used when DEMO_MODE=true)
 └── pages/
+    ├── LandingPage.jsx               # / public landing page (EN / FR)
     ├── AuthPages.jsx               # /login, /register, /verify-otp, /recover-password
     ├── CustomerPortal.jsx          # /customer main dashboard
     ├── HostedCheckoutPage.jsx      # /checkout/:sessionId payment page
@@ -152,7 +155,7 @@ src/client/
 1. Make sure PostgreSQL is running (`docker compose up -d db`), migrations are applied (`npx drizzle-kit migrate`), and `.env` has `DEMO_MODE=true`, `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`.
 2. Seed the Admin account (`npm run seed:admin`) and start the app (`npm run dev`), then open `http://localhost:3000`.
 3. **Tab 1 (Admin):** Sign in with your `ADMIN_EMAIL` / `ADMIN_PASSWORD` -> create a **Fixed-Location Office**, fund its **Refund Petty Float**, and create a `fixed_office` **Employee Agent**.
-4. **Tab 2 (Customer):** Register a Customer -> verify email with the `DEMO_MODE` OTP helper -> sign in -> go to **Passport KYC**, click **Fill Sample Valid MRZ**, and submit Step 1.
+4. **Tab 2 (Customer):** From `/`, click **Try the Demo Wallet** to register a Customer -> verify email with the **Demo Verification Code Helper** -> sign in -> go to **Passport KYC**, click **Fill Sample MRZ**, and submit Step 1.
 5. **Tab 3 (Agent):** Sign in as the new Agent -> open **Passport Checks** -> click **Approve Physical Passport** -> go to **Record Cash Top-Up**, record `5,000 DZD` -> go to **Cash Hand-Ins** and submit the batch.
 6. **Tab 1 (Admin):** Go to **Hand-Ins** -> confirm `5,000 DZD` received. In Tab 2 (Customer), click **Refresh** -> `5,000 DZD` moves from **Pending Top-Ups** to **Spendable Balance**.
 7. **Tab 4 (Merchant):** Register a Merchant with a website URL & CCP details -> verify email OTP -> sign in. In Tab 1 (Admin), verify the Merchant (starts its 30-day subscription clock). Back in Tab 4, issue an API key, open **Test Checkout**, generate a checkout link, and open it in Tab 2 (Customer) to pay with `0 DZD` customer fee.

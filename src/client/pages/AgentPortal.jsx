@@ -456,7 +456,7 @@ export default function AgentPortal() {
           <div className="space-y-5">
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
               <h2 className="text-lg font-bold text-slate-900">
-                Step 2 Physical Passport Checks (O-02)
+                Step 2: Physical Passport Checks
               </h2>
               <p className="mt-1 text-sm text-slate-600">
                 Compare the customer&apos;s pre-checked MRZ summary side-by-side with their physical
@@ -485,7 +485,7 @@ export default function AgentPortal() {
 
               {pendingKyc.length === 0 ? (
                 <p className="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-                  No customers currently waiting in <code>prechecked_pending_agent</code>.
+                  No customers currently waiting for an in-person passport check.
                 </p>
               ) : (
                 <div className="mt-5 overflow-x-auto">
@@ -541,7 +541,7 @@ export default function AgentPortal() {
           <div className="space-y-5">
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
               <h2 className="text-lg font-bold text-slate-900">
-                Record Fixed-Preset Cash Top-Up (Option B)
+                Record Fixed-Preset Cash Top-Up
               </h2>
               <p className="mt-1 text-sm text-slate-600">
                 Funds recorded here remain <strong>Pending (Not Yet Spendable)</strong> until an
@@ -785,11 +785,11 @@ export default function AgentPortal() {
         ) : (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <h2 className="text-lg font-bold text-slate-900">
-              Office Cash Refund Disbursements (O-09 Hybrid)
+              Office Cash Refund Disbursements
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Walk-in requests <code>&lt;= 20,000 DZD</code> pay from Fixed-Office petty float;
-              scheduled next-day pickups must be marked <code>ready_for_pickup</code> by Admin first.
+              Walk-in requests up to 20,000 DZD pay from office cash float; larger scheduled
+              pickups must be marked Ready by an Administrator first.
             </p>
 
             <form onSubmit={handleRefundLookup} className="mt-4 flex flex-col gap-2.5 sm:flex-row">

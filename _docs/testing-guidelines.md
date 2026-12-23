@@ -16,7 +16,7 @@ This document defines mandatory testing standards for Blendinar so every financi
 
 ## 2. Current Verified Baseline (Cohort v0)
 
-Before Blendinar v1 implementation begins, the verified repository baseline consists of **10 test files and 137 automated tests** under `tests/`:
+On branch `main`, the historical Cohort Baseline v0 consists of **10 test files and 137 automated tests**. On **`next-product`**, Blendinar v1 runs **25 test files and 154 automated tests** (see [`docs/06-devops-testing-and-workflow.md`](../docs/06-devops-testing-and-workflow.md) for the active table and retired v0 files). Historical baseline table below:
 
 | Test File | Tests | Scope Covered Today |
 | :--- | :---: | :--- |
@@ -43,7 +43,7 @@ Before Blendinar v1 implementation begins, the verified repository baseline cons
   - Decimals / floats (e.g., `100.5`, `0.01`)
   - Zero (`0`) and negative numbers (`-1`, `-500`)
   - Non-numeric types (`"1000"`, `null`, `undefined`, `{}`), `NaN`, and `Infinity`
-- **Integer Overflow Guard (Blendinar Target Rule):** Explicitly test rejection of `amountDinars > Math.floor(Number.MAX_SAFE_INTEGER / 100)` so `amountDinars * 100` can never exceed `Number.MAX_SAFE_INTEGER` before saving to PostgreSQL `bigint`. *(Note: baseline `src/services/wallet.js` and `src/services/payment.js` currently check `Number.MAX_SAFE_INTEGER` before multiplying by `100`; Blendinar tasks must tighten and test this at `Math.floor(Number.MAX_SAFE_INTEGER / 100)`.)*
+- **Integer Overflow Guard (`Task 16` Implemented):** Explicitly test rejection of `amountDinars > Math.floor(Number.MAX_SAFE_INTEGER / 100)` so `amountDinars * 100` can never exceed `Number.MAX_SAFE_INTEGER` before saving to PostgreSQL `bigint` (enforced via `src/services/validation.js`).
 
 ### B. Atomic Rollback & Fault Injection (`_testFailureAfterBalanceUpdate`)
 - Every multi-step money mutation (top-ups, hand-in confirmation, payments, fee recording, CCP payout settlement, refund lock/payout) must include an automated rollback test injecting `_testFailureAfterBalanceUpdate: true` after balance mutation and before commit.
@@ -111,10 +111,10 @@ Every idempotent endpoint test suite must verify:
 
 After every sequential and concurrent test sequence, explicitly query PostgreSQL directly and assert conservation in integer centimes:
 
-1. **Baseline Cohort v0 Invariant (Verified Today in `tests/payment-concurrency.test.js`):**
+1. **Baseline Cohort v0 Invariant (Preserved on `main` in `tests/payment-concurrency.test.js`):**
    $$\sum \text{All Wallet Balances} = \sum \text{Admin Shop Loads}$$
 
-2. **Blendinar Two-Part Conservation Invariant (`Proposed — Awaiting Lyna's Approval`):**
+2. **Blendinar Two-Part Conservation Invariant (`Confirmed — Approved by Lyna`):**
    *(Matches [`_docs/plan.md`](./plan.md) Section 5.6 identically; all quantities are integer centimes `bigint`.)*
    - **Part 1 — Digital Value Conservation:**
      $$C_{\text{spend}} + C_{\text{locked}} + M_{\text{payable}} + F_{\text{acc}} + R_{\text{paid}} + P_{\text{settled}} = H_{\text{confirmed}}$$
@@ -134,14 +134,14 @@ After every sequential and concurrent test sequence, explicitly query PostgreSQL
    - $T_{\text{pending}}$ = total top-up amounts still `pending_hand_in` / `shortage_hold` / `disputed` awaiting confirmation
    - $A_{\text{collected\_valid}}$ = total valid cash top-up amounts collected and recorded by Agents (excluding invalid/voided receipts)
 
-   **7-Step Reference Numerical Trace (`_docs/plan.md` Section 5.6 — whole DZD; `× 100` centimes in DB; `2%` / `120 DZD` illustrative placeholder fee only):**
+   **7-Step Reference Numerical Trace (`_docs/plan.md` Section 5.6 — whole DZD; `× 100` centimes in DB; `2%` / `120 DZD` confirmed default fee):**
 
    | Step | Event | $C_{\text{spend}}$ | $C_{\text{locked}}$ | $M_{\text{payable}}$ | $F_{\text{acc}}$ | $R_{\text{paid}}$ | $P_{\text{settled}}$ | $H_{\text{confirmed}}$ | $T_{\text{pending}}$ | $A_{\text{collected\_valid}}$ |
    | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
    | **0** | Initial empty system | 0 | 0 | 0 | 0 | 0 | 0 | **0** | 0 | **0** |
    | **1** | Agent records `10,000` DZD pending top-up | 0 | 0 | 0 | 0 | 0 | 0 | **0** | 10,000 | **10,000** |
    | **2** | Admin confirms `10,000` DZD cash hand-in | 10,000 | 0 | 0 | 0 | 0 | 0 | **10,000** | 0 | **10,000** |
-   | **3** | Customer pays `6,000` DZD (`120` placeholder fee) | 4,000 | 0 | 5,880 | 120 | 0 | 0 | **10,000** | 0 | **10,000** |
+   | **3** | Customer pays `6,000` DZD (`120` at `2%` fee) | 4,000 | 0 | 5,880 | 120 | 0 | 0 | **10,000** | 0 | **10,000** |
    | **4** | Admin settles `5,880` DZD daily CCP payout | 4,000 | 0 | 0 | 120 | 0 | 5,880 | **10,000** | 0 | **10,000** |
    | **5** | Customer locks remaining `4,000` DZD refund | 0 | 4,000 | 0 | 120 | 0 | 5,880 | **10,000** | 0 | **10,000** |
    | **6** | Agent verifies passport & pays `4,000` DZD cash | 0 | 0 | 0 | 120 | 4,000 | 5,880 | **10,000** | 0 | **10,000** |

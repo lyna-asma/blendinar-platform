@@ -120,7 +120,7 @@ export default function Layout({ children, rightSlot = null }) {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <Link
-              to={isAuthenticated ? getHomePathForRole(user?.role) : '/login'}
+              to={isAuthenticated ? getHomePathForRole(user?.role) : '/'}
               className="inline-flex items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
             >
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
@@ -128,9 +128,6 @@ export default function Layout({ children, rightSlot = null }) {
               </span>
               <span className="text-lg font-bold tracking-tight text-slate-900">Blendinar</span>
             </Link>
-            <div className="hidden sm:block">
-              <ApiHealthBadge />
-            </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">

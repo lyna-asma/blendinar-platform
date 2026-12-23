@@ -7,7 +7,7 @@ This document defines the frontend architecture, trust patterns, balance states,
 ## 1. Current Frontend Stack & Repository State
 
 - **Stack:** React 19, Vite 6, Tailwind CSS 4 (`@tailwindcss/vite`, `@import "tailwindcss";` in `src/client/index.css`).
-- **Current Verified State (`src/client/`):** Only a minimal placeholder starter card currently exists in `src/client/App.jsx` (*"Digital Wallet & Merchant Payment Platform"*). Full Customer, Agent, Merchant, Hosted Checkout, and Admin UI screens are planned and will follow the guidelines below as each frontend task is built.
+- **Current Verified State (`src/client/`):** All 5 Blendinar portals (**Customer**, **Hosted Checkout**, **Agent**, **Merchant**, and **Admin**) are built under `src/client/` following the guidelines below (see [`docs/07-frontend-portals.md`](../docs/07-frontend-portals.md)); historical Cohort Baseline v0 on `main` preserves the minimal placeholder starter card.
 - **Boundary Rule:** The React frontend is strictly a presentation and interaction layer over agreed backend APIs. It must **never** invent business rules, compute authoritative balances/fees/limits on its own, or trust client-side state over PostgreSQL/API responses.
 
 ---
@@ -89,9 +89,9 @@ Every status badge must pair **accessible color contrast + clear text label + su
 - **Keyboard & Screen-Reader Accessibility:**
   - Use semantic HTML (`<header>`, `<main>`, `<nav>`, `<button>`, `<label htmlFor=...>`, `<table>` for ledgers/batches).
   - Preserve visible keyboard focus rings (`focus-visible:outline-*`), logical tab order, minimum ~44×44px touch targets on primary actions, and `aria-live="polite"` / `role="alert"` regions for form and payment confirmation errors.
-- **Language & Future Localization:**
-  - Version 1 UI copy is **English-first**, concise, and plain-English.
-  - Use logical CSS / Tailwind spacing (`ms-*`, `me-*`, `ps-*`, `pe-*`, `text-start`, `text-end` where appropriate) and avoid fixed-width text containers so future **Arabic (`dir="rtl"`)** and **French** translations fit without layout breakage.
+- **Language & Localization:**
+  - Version 1 UI copy ships with **English and French (`EN | FR`)** switching via `LanguageContext` (saved in `sessionStorage`, covering public landing page, auth, layout, badges, Customer Portal, Hosted Checkout, and portal tabs/cards; some secondary inner Agent/Merchant/Admin form labels remain English-only).
+  - Use logical CSS / Tailwind spacing (`ms-*`, `me-*`, `ps-*`, `pe-*`, `text-start`, `text-end` where appropriate) and avoid fixed-width text containers so future **Arabic (`dir="rtl"`)** localization fits without layout breakage.
 - **Responsive Design:**
   - Mobile-first layout for Customer, Agent, and Hosted Checkout flows (phone-friendly cash drop-offs and checkout approvals); clean responsive data tables for Merchant and Admin reconciliation dashboards.
 

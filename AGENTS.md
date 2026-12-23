@@ -5,13 +5,13 @@
 **Blendinar — Simulated Digital Wallet and Online Merchant Payment Platform** (evolved from the AI Dev Tools Zoomcamp 2026 Cohort Baseline).
 Read `_docs/plan.md` for business rules, decision classifications, and acceptance checks, and `_docs/tasks.md` for the task backlog.
 
-> **Baseline vs. Blendinar Target Note:** The current `src/` codebase reflects the Cohort Baseline v0 (3 roles, phone OTP, shop-float cash top-ups, 6-character payment codes, **10 test files / 137 automated tests**, and a placeholder starter card in `src/client/App.jsx`). New Blendinar capabilities (4 roles including employee Agents, email + simulated email OTP, passport-only KYC, Option B cash top-up hand-ins, hosted external merchant checkout with configurable merchant fees, daily CCP payouts, customer cash refunds, and full React portals) are governed by `_docs/plan.md` and executed one groomed task at a time per `_docs/process.md`.
+> **Baseline vs. Blendinar Target Note:** Branch `main` preserves the historical Cohort Baseline v0 (3 roles, phone OTP, shop-float cash top-ups, 6-character payment codes, **10 test files / 137 automated tests**, and a placeholder starter card in `src/client/App.jsx`). On **`next-product`**, Blendinar v1 backend Milestones 1–8 + M9 Audit (`Tasks 16–34`, `Task 8`, 4 roles, email + simulated email OTP & optional phone recovery, 2-step ICAO MRZ passport KYC, Option B cash top-up hand-ins, Hosted Checkout with `2%` merchant fee, daily CCP payouts, hybrid cash refunds, **27 tables**, **17 migrations `drizzle/0000`–`0016`**, **25 test files / 154 tests**) and all 5 React portals (`Tasks 13 & 14`) are built. **Task 35** (external demo store integration) is next. All rules are governed by `_docs/plan.md` and executed one groomed task at a time per `_docs/process.md`.
 
 ## Tech Stack
 
 - **Backend:** Node.js + Express (layered monolith: `src/routes/` -> `src/middleware/` -> `src/services/` -> `src/db/`)
 - **Database:** PostgreSQL + Drizzle ORM (`drizzle-kit` for forward-only migrations)
-- **Frontend:** React 19 + Vite 6 + Tailwind CSS 4 (`src/client/App.jsx` placeholder card currently; full Blendinar UI planned per `_docs/design-system.md`)
+- **Frontend:** React 19 + Vite 6 + Tailwind CSS 4 (all 5 Blendinar portals built under `src/client/` per `_docs/design-system.md`; see `docs/07-frontend-portals.md`)
 - **Testing:** Vitest + Supertest against real PostgreSQL (`--no-file-parallelism`)
 - **Containers:** Docker Compose
 
@@ -33,7 +33,7 @@ Read `_docs/plan.md` for business rules, decision classifications, and acceptanc
 - **Append-Only Ledger:** Transaction history rows are only ever added; never update or delete existing ledger rows. Reversals or adjustments append a new offsetting row.
 - **Option B Cash Top-Ups (Blendinar v1):** Agent-collected cash top-ups remain **Pending (Not Yet Spendable)** until an Administrator confirms the employee Agent's cash hand-in; only then is the customer's spendable balance credited.
 - **Centralized Configurable Limits & Merchant Fees:** Keep limits (fixed top-up presets, customer limits, unverified merchant limits, agent cash-exposure caps) and configurable merchant fee rules in centralized configuration; customers pay `0` fees on top-ups, payments, and refunds in v1.
-- **Simulated Email OTP (`DEMO_MODE`):** Keep one-time verification code delivery behind a single replaceable function (`sendOtp` in `src/services/otp.js`) preserving `DEMO_MODE` for local review and automated tests without real email/SMS delivery. *(Cohort v0 currently uses phone OTP; Blendinar v1 transitions to required email + optional phone.)*
+- **Simulated Email OTP (`DEMO_MODE`):** Keep one-time verification code delivery behind a single replaceable function (`sendOtp` in `src/services/otp.js`) preserving `DEMO_MODE` for local review and automated tests without real email/SMS delivery. *(Implemented as email-required + optional phone backup recovery on `next-product`; historical Cohort v0 phone OTP remains on `main`.)*
 - **Testing & Repository Safeguards:** Every feature must have automated real-DB tests covering acceptance checks in `_docs/plan.md` and `_docs/testing-guidelines.md`. Use forward-only migrations only (never edit existing files in `drizzle/`); never push directly to `main` or alter the submitted cohort baseline; never publish hardcoded default admin passwords, credentials, or PII in docs or code; keep the simulated-money notice visible across docs and UI.
 
 ## Documents

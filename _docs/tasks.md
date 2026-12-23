@@ -8,9 +8,9 @@
 
 This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–`Task 15` / GitHub Issues `#6`–`#20`)** with their real verified implementation state, and defines the ordered **Blendinar v1 active backlog** organized across **9 milestones** in alignment with [`_docs/plan.md`](./plan.md), [`_docs/process.md`](./process.md), and [`_docs/task-template.md`](./task-template.md).
 
-### Verified Repository Baseline Today
-- **Codebase (`src/`):** Cohort Baseline v0 (`3` roles: `customer`, `merchant`, `admin`; phone OTP; shop-float cash top-ups; 6-char payment codes; starter placeholder card in `src/client/App.jsx`).
-- **Automated Tests (`tests/`):** **10 test files, 137 passing tests** (including `tests/otp-demo-mode.test.js`), executed against real PostgreSQL via `npm test` (`vitest run --no-file-parallelism`).
+### Verified Repository State Today (`next-product` vs. `main`)
+- **Cohort Baseline v0 (`main`):** Preserved untouched (`3` roles: `customer`, `merchant`, `admin`; phone OTP; shop-float cash top-ups; 6-char payment codes; starter placeholder card in `src/client/App.jsx`; **10 test files, 137 tests**).
+- **Blendinar v1 (`next-product`):** Milestones 1–8 + M9 Backend (`Tasks 16–34`, `Task 8`, **27 tables**, **17 forward-only migrations `drizzle/0000`–`0016`**, **25 test files / 154 tests**) and all 5 React portals (`Tasks 13 & 14`; see [`docs/07-frontend-portals.md`](../docs/07-frontend-portals.md)) are built. **Task 35** (external demo store integration) is next. *(Note: individual task bullets below keep the test counts observed at the time each milestone ran, prior to Cohort v0 test retirement per `O-12`.)*
 
 ### Status Legend
 - **`Completed (Baseline v0)`** — Built and verified in Cohort Baseline v0; remains active and preserved.
@@ -33,13 +33,13 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 | **Task 5 (`#10`)** | Admin shop balance loading (`adminLoadShopBalance`) and crash-rollback proof. | **`Completed (Baseline v0)`** | **`Superseded in Blendinar v1 by Task 25`** (Option B cash hand-in confirmation; legacy code cleanly replaced on `next-product` per `O-12 Confirmed`). |
 | **Task 6 (`#11`)** | Merchant shop-float cash top-up (`merchantTopUp`) with `SELECT ... FOR UPDATE`. | **`Completed (Baseline v0)`** | **`Superseded in Blendinar v1 by Task 24`** (Employee Agent pending cash top-up; legacy code cleanly replaced on `next-product` per `O-12 Confirmed`). |
 | **Task 7 (`#12`)** | Merchant 5-minute 6-character payment code generation, lookup, and password confirmation. | **`Completed (Baseline v0)`** | **`Evolved in Blendinar v1 by Tasks 28 & 29`** (External Merchant Hosted Checkout + configurable `2%` merchant fee). |
-| **Task 8 (`#17`)** | Centralized limits (50k DA/tx, 100k DA/day, 200k DA max balance) in one central configuration file. | **`Planned` (Not yet built in `src/`)** | **`Aligned in Blendinar Milestone 6 (Task 8)`** (Customer & Agent caps resolved via `O-04 Delegated`; unverified merchant `0 DZD` live-payment block confirmed via `O-07 Confirmed`). |
-| **Task 9 (`#13`)** | Idempotency keys (`idempotency_keys`), deterministic row-lock ordering, dual-800-DA race, and 50-request stress suite. | **`Partially Completed (Baseline v0)`** *(payment confirmation idempotency & dual-800-DA race done; global `key` uniqueness & 50-req stress incomplete)* | **`Completed via Task 16`** *(scoped `(user_id, endpoint, key)` idempotency, payload hashing, auth-before-replay, `pg_advisory_xact_lock` race fix & overflow guard — **Done**)*; remaining 50-request Blendinar stress + two-part conservation suite tracked in **`Task 34`**. |
+| **Task 8 (`#17`)** | Centralized limits (50k DA/tx, 100k DA/day, 200k DA max balance) in one central configuration file. | **`Completed in Blendinar v1 (M6)`** | **`Completed via Milestone 6 (Task 8)`** (Customer & Agent caps resolved via `O-04 Delegated`; unverified merchant `0 DZD` live-payment block confirmed via `O-07 Confirmed`). |
+| **Task 9 (`#13`)** | Idempotency keys (`idempotency_keys`), deterministic row-lock ordering, dual-800-DA race, and 50-request stress suite. | **`Partially Completed (Baseline v0)`** *(payment confirmation idempotency & dual-800-DA race done; global `key` uniqueness & 50-req stress incomplete)* | **`Completed via Tasks 16 & 34`** *(scoped `(user_id, endpoint, key)` idempotency, payload hashing, auth-before-replay, `pg_advisory_xact_lock` race fix, overflow guard & 50-request stress + two-part conservation suite — **Done**).* |
 | **Task 10 (`#14`)** | Customer-to-customer phone P2P transfer with recipient name preview. | **`Deferred / Future`** | **`Deferred / Future (Resolved via O-11 Delegated)`** — remains `Future` (excluded from v1). |
 | **Task 11 (`#15`)** | Admin erroneous-transaction reversal appending offsetting ledger rows. | **`Deferred / Future`** | **`Deferred / Future`** (explicitly distinct from v1 Customer Unused-Balance Cash Refunds in Tasks 31–32). |
-| **Task 12 (`#16`)** | Admin shop approval before operation and dedicated shop history/status endpoint. | **`Planned` (Not yet built in `src/`)** | **`Revised in Blendinar Milestone 5 (Task 12 / Task 27)`** (Merchant website/CCP onboarding, manual `Verified` vs `Unverified` status, merchant history). |
-| **Task 13 (`#18`)** | React frontend for customer journey (sign-up, balance, history, payment confirmation). | **`Planned` (Starter card only in `src/client/App.jsx`)** | **`Aligned in Blendinar Milestone 9 (Task 13)`** (Customer portal, directory, agent trust view, 3-state balance, refunds, Hosted Checkout). |
-| **Task 14 (`#19`)** | React frontend for merchant and admin portals. | **`Planned` (Starter card only in `src/client/App.jsx`)** | **`Aligned in Blendinar Milestone 9 (Task 14)`** (Agent portal, Merchant portal, and Admin operational dashboard). |
+| **Task 12 (`#16`)** | Admin shop approval before operation and dedicated shop history/status endpoint. | **`Completed in Blendinar v1 (M5)`** | **`Completed via Milestone 5 (Task 12 / Task 27)`** (Merchant website/CCP onboarding, manual `Verified` vs `Unverified` status, B2B subscription & merchant history). |
+| **Task 13 (`#18`)** | React frontend for customer journey (sign-up, balance, history, payment confirmation). | **`UI Built (Pending Final Live DB Walkthrough)`** | **`Aligned in Blendinar Milestone 9 (Task 13)`** (Customer portal, directory, agent trust view, 3-state balance, refunds, Hosted Checkout). |
+| **Task 14 (`#19`)** | React frontend for merchant and admin portals. | **`UI Built (Stop Point 14C Pending Review)`** | **`Aligned in Blendinar Milestone 9 (Task 14)`** (Agent portal, Merchant portal, and Admin operational dashboard). |
 | **Task 15 (`#20`)** | One-command Docker Compose, GitHub Actions CI, README deployment guide, and public URL hosting. | **`Partially Completed (Baseline v0)`** *(Docker Compose & `main` CI done; public URL not deployed)* | **`CI on next-product moved to Task 17; Public URL deployment remains Deferred / Future`**. |
 
 ---
@@ -511,7 +511,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 - **Constraints:** Test-only task (do not alter production semantics or relax existing assertions); `--no-file-parallelism` preserved.
 - **Documentation & diagrams to update:** `docs/06-devops-testing-and-workflow.md` (updated test count & stress suite summary).
 - **Testing expectations:** `npm test` executes the 50-request stress & conservation suite alongside all existing tests with 0 failures.
-- **Open owner decisions:** `Requires Lyna approval of Proposed Section 5.6 Two-Part Financial Conservation Invariant (inherited via Task 33 & Milestones 4–8).`
+- **Open owner decisions:** `None` (Section 5.6 Two-Part Financial Conservation Invariant is `Confirmed` by Lyna).
 
 #### Task 13: React Frontend — Customer Portal, Agent Directory, 3-State Wallet, Refunds & Hosted Checkout
 - **Status:** `Completed (UI Built — Pending Final Live DB Walkthrough)` *(aligns baseline Task 13 / Issue `#18`; **MANDATORY STOP POINT per major frontend area**)*
@@ -529,7 +529,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
   - [ ] **Customer Portal & Notification Flows:** Includes email + optional-phone backup recovery flow (`O-01`), Step 1 in-app ICAO MRZ pre-scan & Step 2 status tracking (`O-02`), Refund Request Lock confirmation modal classifying `<= 20,000 DZD` petty-float vs `scheduled_next_day_pickup` + self-cancel (`O-09`, `O-10`), in-app Notification Bell/Feed (top-up, KYC, checkout, **`ready_for_pickup` at `[Fixed Office]`**, **48h/24h pre-72h expiry reminders**), and all semantic badges (`_docs/design-system.md` Section 3).
   - [ ] **Essential-Only Storage & Footer (`Section 6.10` / `design-system.md` 5D):** Zero third-party ads/analytics/tracking cookies (no cookie-consent pop-up) with lightweight footer disclosure.
   - [ ] Keyboard accessible (`focus-visible`, semantic forms/buttons, `aria-live` errors), whole-DZD display from API values, English-first with RTL-ready logical utilities, and `npm run build` succeeds cleanly.
-- **Out of scope:** Agent, Merchant & Admin portals (Task 14); Arabic/French translation strings (`Future`); browser-computed authoritative fees/balances (forbidden).
+- **Out of scope:** Agent, Merchant & Admin portals (Task 14); Arabic (`dir="rtl"`) localization (`Future` — `EN | FR` toggle implemented on `next-product`); browser-computed authoritative fees/balances (forbidden).
 - **Dependencies:** Backend APIs (Milestones 1–8) & Lyna's approval at each prior stop point.
 - **Relevant existing implementation or files:** `src/client/App.jsx`, `src/client/index.css`, `src/client/main.jsx`, `index.html`, `_docs/design-system.md`.
 - **Constraints:** Follow `_docs/design-system.md` strictly; use React 19 + Tailwind CSS 4 already in `package.json` (no unauthorized UI libraries); never invent backend rules in browser.
@@ -602,5 +602,5 @@ The following backlog tasks and capabilities are **explicitly excluded from Blen
 10. Agent commissions, bonuses, payroll, or salary management (**Confirmed** excluded from v1).
 11. Real bank, BaridiMob, or Algérie Poste CCP API integrations (**Future**).
 12. Multi-currency wallets, FX conversion, or international/post-departure bank refunds (**Future**).
-13. Support-agent role, peer transfers (`R10`), erroneous-transaction reversals (`R11`), and Arabic/French UI localization (**Future**).
+13. Support-agent role, peer transfers (`R10`), erroneous-transaction reversals (`R11`), and Arabic UI localization (**Future**; `EN | FR` UI toggle implemented on `next-product`).
 14. **AI Assistant / AI Milestone:** **Explicitly Dropped** (NOT active backlog and NOT postponed to a future milestone).

@@ -105,7 +105,7 @@ export default function ConfigLedgerTab({ token, config, configAudits, onRefresh
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <h2 className="text-lg font-bold text-slate-900">Centralized Limits &amp; Fee Rules (Task 8)</h2>
+        <h2 className="text-lg font-bold text-slate-900">Centralized Limits &amp; Fee Rules</h2>
         <form onSubmit={handleSaveLimits} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
           {[
             ['customerTxLimitDinars', 'Customer / Tx (DZD)'],

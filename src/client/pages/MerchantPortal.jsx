@@ -329,7 +329,7 @@ export default function MerchantPortal() {
           >
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div>
-              <p className="font-semibold">Monthly B2B Subscription Notice (Stream 1 — O-06b)</p>
+              <p className="font-semibold">Monthly Merchant Plan Notice</p>
               <p className="mt-0.5 text-xs leading-relaxed">{sub.renewalBannerMessage}</p>
             </div>
           </div>
@@ -440,7 +440,7 @@ export default function MerchantPortal() {
         ) : activeTab === 'overview' ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <h2 className="text-lg font-bold text-slate-900">
-              Isolated Sales &amp; Stream 2 Fee History
+              Sales &amp; Transaction Fee History
             </h2>
             {transactions.length === 0 ? (
               <p className="mt-4 text-sm text-slate-500">No merchant sales or payouts yet.</p>
@@ -491,7 +491,7 @@ export default function MerchantPortal() {
         ) : activeTab === 'payouts' ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <h2 className="text-lg font-bold text-slate-900">
-              Daily Simulated CCP Payout History (O-08)
+              Daily Simulated CCP Payout History
             </h2>
             <p className="mt-1 text-xs text-slate-600">
               {payoutData?.simulatedNotice ||

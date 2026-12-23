@@ -8,11 +8,11 @@ A **design pattern** is a proven, reusable solution to a common software problem
 | :--- | :--- | :--- |
 | **Layered Architecture** | Splitting code into clean floors (Routes -> Security -> Business Services -> Database) so each layer has one clear responsibility. | `src/routes/`, `src/middleware/`, `src/services/`, `src/db/` |
 | **Chain of Responsibility** | Passing an HTTP request through sequential checkpoints (`cors` -> `express.json` -> `requireAuth` -> `requireRole` -> handler). | `src/app.js` & `src/routes/*.js` |
-| **Dependency Injection (Default Parameter)** | Allowing service functions to accept `dbClient = db` so callers can pass an active `tx` transaction handle or default pool. | `src/services/wallet.js` & `src/services/payment.js` |
+| **Dependency Injection (Default Parameter)** | Allowing service functions to accept `dbClient = db` so callers can pass an active `tx` transaction handle or default pool. | `src/services/*.js` (`wallet.js`, `checkout.js`, `handin.js`, `payout.js`, `refund.js`, etc.) |
 | **Pluggable Provider (Strategy Pattern)** | Keeping replaceable delivery mechanics behind one function so real email/SMS providers can plug in later without rewriting auth. | `sendOtp` in `src/services/otp.js` |
-| **Idempotent Receiver** | Storing processed request identifiers so safe client retries return the original receipt instead of charging twice. | `idempotency_keys` in `src/services/payment.js` (scoped upgrade in Task 16) |
-| **Deterministic Lock Ordering** | Locking involved wallet/account rows in ascending numeric ID order (`sort((a, b) => a - b)`) so concurrent transactions cannot deadlock. | `src/services/wallet.js` & `src/services/payment.js` |
-| **State Machine + Lazy Expiration** | Guarding explicit status transitions (`pending` -> `completed` / `expired`) and checking clock expiry at lookup/confirm time. | `payment_requests` in `src/services/payment.js` |
+| **Idempotent Receiver** | Storing processed request identifiers so safe client retries return the original receipt instead of charging twice. | `idempotency_keys` in `src/services/checkout.js` & `src/services/refund.js` (scoped upgrade in Task 16) |
+| **Deterministic Lock Ordering** | Locking involved wallet/account rows in ascending numeric ID order (`sort((a, b) => a - b)`) so concurrent transactions cannot deadlock. | `src/services/checkout.js`, `handin.js`, `payout.js`, `refund.js` |
+| **State Machine + Lazy Expiration** | Guarding explicit status transitions (`pending` -> `completed` / `expired`) and checking clock expiry at lookup/confirm time. | `checkout_sessions` (`checkout.js`), `refund_requests` (`refund.js`), `merchant_payouts` (`payout.js`) |
 | **Append-Only Audit Log** | Inserting immutable ledger rows in `transactions` and never modifying or deleting past financial history. | `transactions` & `recordTransaction` |
 
 ---
@@ -56,7 +56,7 @@ An **ADR** captures **why** a foundational engineering decision was chosen, what
 
 ### ADR-007: Run Real-PostgreSQL Test Files Sequentially (`--no-file-parallelism`)
 * **Question:** How should automated tests exercise real PostgreSQL locks and constraints cleanly?
-* **Choice:** Run all **10 test files (137 automated tests)** sequentially (`vitest run --no-file-parallelism`) against a real PostgreSQL instance with per-test table cleanup (`cleanDb()`).
+* **Choice:** Run all test files sequentially (`vitest run --no-file-parallelism`) against a real PostgreSQL instance with per-test table cleanup (`cleanDb()`). *(Historical Cohort Baseline v0 on `main`: **10 files / 137 tests**; active Blendinar v1 on `next-product`: **25 files / 154 tests**.)*
 * **Result:** Proves real SQL `CHECK` constraints and row locks work authentically without parallel test files truncating each other's rows.
 
 ---

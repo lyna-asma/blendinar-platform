@@ -139,7 +139,7 @@ export default function UsersKycTab({ token, users, kycReviews, onRefresh, onMes
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-slate-900">All Users &amp; Read-Only Suspension (O-03)</h2>
+        <h2 className="text-lg font-bold text-slate-900">All Users &amp; Account Status</h2>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-start text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">

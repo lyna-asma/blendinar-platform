@@ -11,7 +11,7 @@ import {
   Store,
   Users,
 } from 'lucide-react';
-import Layout from '../components/Layout.jsx';
+import Layout, { ApiHealthBadge } from '../components/Layout.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { apiFetch } from '../lib/api.js';
@@ -171,9 +171,12 @@ export default function AdminDashboard() {
   return (
     <Layout rightSlot={rightSlot}>
       <div className="space-y-5">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{t('admin.title')}</h1>
-          <p className="text-sm text-slate-600">{t('admin.subtitle')}</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{t('admin.title')}</h1>
+            <p className="text-sm text-slate-600">{t('admin.subtitle')}</p>
+          </div>
+          <ApiHealthBadge />
         </div>
 
         {error && (

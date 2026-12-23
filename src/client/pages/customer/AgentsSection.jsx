@@ -3,8 +3,10 @@ import { AlertTriangle, Building2, CheckCircle2, MapPin, Search, ShieldCheck, Us
 import StatusBadge from '../../components/StatusBadge.jsx';
 import { apiFetch } from '../../lib/api.js';
 import { formatDateTime, formatDzd } from '../../lib/format.js';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 export default function AgentsSection({ token, directory, topUps, readOnly }) {
+  const { t } = useLanguage();
   const [lookupCode, setLookupCode] = useState('');
   const [checking, setChecking] = useState(false);
   const [verifyResult, setVerifyResult] = useState(null);
@@ -43,7 +45,7 @@ export default function AgentsSection({ token, directory, topUps, readOnly }) {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-slate-900">Verify an Agent In-App</h2>
+        <h2 className="text-lg font-bold text-slate-900">{t('agentDir.verifyTitle')}</h2>
         <p className="mt-1 text-sm text-slate-600">
           Enter an agent verification code (for example <span className="font-mono">AG-014</span>)
           or numeric ID to confirm they are an active Blendinar employee before handing over cash.
@@ -71,7 +73,7 @@ export default function AgentsSection({ token, directory, topUps, readOnly }) {
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-60"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
-              {checking ? 'Checking...' : 'Verify Agent'}
+              {checking ? t('common.loading') : t('agentDir.verifyBtn')}
             </button>
           </form>
         )}
@@ -122,7 +124,7 @@ export default function AgentsSection({ token, directory, topUps, readOnly }) {
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="flex items-center gap-2">
           <Building2 className="h-5 w-5 text-emerald-700" aria-hidden="true" />
-          <h2 className="text-lg font-bold text-slate-900">Active Offices & Employee Agents</h2>
+          <h2 className="text-lg font-bold text-slate-900">{t('agentDir.listTitle')}</h2>
         </div>
 
         {(directory?.agents || []).length === 0 ? (
@@ -162,7 +164,7 @@ export default function AgentsSection({ token, directory, topUps, readOnly }) {
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="flex items-center gap-2">
           <UserCheck className="h-5 w-5 text-emerald-700" aria-hidden="true" />
-          <h2 className="text-lg font-bold text-slate-900">Cash Top-Up History</h2>
+          <h2 className="text-lg font-bold text-slate-900">{t('agentDir.topUpHistory')}</h2>
         </div>
 
         {(topUps?.topUps || []).length === 0 ? (

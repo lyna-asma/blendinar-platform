@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, Phone } from 'lucide-react';
 import DemoOtpHint from '../../components/DemoOtpHint.jsx';
 import { apiFetch } from '../../lib/api.js';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 export default function SecuritySection({ token, profile, readOnly, onRefresh }) {
+  const { t } = useLanguage();
   const [phone, setPhone] = useState(profile?.phone || '');
   const [otpSent, setOtpSent] = useState(false);
   const [code, setCode] = useState('');
@@ -60,13 +62,8 @@ export default function SecuritySection({ token, profile, readOnly, onRefresh })
           <Phone className="h-5 w-5" aria-hidden="true" />
         </span>
         <div>
-          <h2 className="text-lg font-bold text-slate-900">
-            Optional Backup Phone Recovery (O-01)
-          </h2>
-          <p className="text-sm text-slate-600">
-            Phone is never required for tourists. Adding and verifying a backup phone lets you reset
-            your password if you ever lose email access.
-          </p>
+          <h2 className="text-lg font-bold text-slate-900">{t('sec.title')}</h2>
+          <p className="text-sm text-slate-600">{t('sec.subtitle')}</p>
         </div>
       </div>
 
@@ -127,7 +124,7 @@ export default function SecuritySection({ token, profile, readOnly, onRefresh })
               disabled={submitting}
               className="min-h-10 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
             >
-              {submitting ? 'Sending...' : 'Send Phone Verification OTP'}
+              {submitting ? t('common.loading') : t('sec.sendOtp')}
             </button>
           </form>
 
@@ -153,7 +150,7 @@ export default function SecuritySection({ token, profile, readOnly, onRefresh })
                 disabled={submitting}
                 className="min-h-10 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
               >
-                {submitting ? 'Verifying...' : 'Confirm Backup Phone'}
+                {submitting ? t('common.loading') : t('sec.confirmPhone')}
               </button>
             </form>
           )}

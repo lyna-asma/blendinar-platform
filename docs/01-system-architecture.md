@@ -1,6 +1,6 @@
 # 01 — System Architecture & Layered Design
 
-## 1. The Big Picture: A "Layered Monolith" (`next-product`: Blendinar v1 Backend + Task 13A UI)
+## 1. The Big Picture: A "Layered Monolith" (`next-product`: Blendinar v1 Backend + All 5 React Portals)
 
 This codebase is structured as a **Modular Layered Monolith**:
 * **Monolith** means the entire backend runs inside **one single Node.js program** rather than separate microservices.
@@ -83,7 +83,7 @@ flowchart TD
 ### What Each Layer Does Today (`src/`)
 1. **Routes (`src/routes/`):** Receive HTTP requests, extract parameters/headers, delegate work to Services, and map errors to clean HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`).
 2. **Middleware (`src/middleware/auth.js`):** Security checkpoints verifying signed **JWTs** (*JSON Web Tokens*) and live PostgreSQL `users.status` via `requireAuth` (enforcing Read-Only `GET` allowlist vs. `403 Account suspended`) plus role permissions via `requireRole`.
-3. **Services (`src/services/` & `src/config/limits.js`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP & `DEMO_MODE` guard (`otp.js`), two-step hybrid ICAO TD3 passport KYC (`passport-mrz.js`, `kyc.js`), live account suspension, reactivation, immutable status audits & Read-Only profile (`account-status.js`), Fixed-Location Offices, employee agents, `50k`/`250k` exposure caps, customer Agent Directory & in-app verification (`agent.js`), Option B fixed-preset pending top-ups, Admin hand-in release, `shortage_hold` reconciliation & informational risk flags (`topup.js`, `handin.js`), external merchant website/CCP onboarding, manual verification (`O-07` starting the 30-day subscription clock on verification), Stream 1 B2B subscriptions (`O-06b`) & isolated merchant history (`merchant.js`), Merchant API keys/hashed secrets, Hosted Checkout sessions, password-confirmed Stream 2 `2%` (`200` bps) merchant fee split (`checkout.js`), daily CCP payout batch preparation (`1,000 DZD` configurable minimum + closeout leftover), simulated settlement & `delayed`/`failed`/`disputed`/`reversed` state machine (`payout.js`), pre-departure customer cash refunds (`0` fee, immediate atomic `locked_refund_balance` lock, self-cancel, 72h auto-expiry + pre-72h reminders, and Hybrid Option 4 walk-in Fixed-Office petty float `<= 20,000 DZD` vs. Admin-funded next-day `ready_for_pickup` disbursement in `refund.js`), centralized configurable limits & `Africa/Algiers` daily spend enforcement (`config.js`, `src/config/limits.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`, `payment.js`).
+3. **Services (`src/services/` & `src/config/limits.js`):** Hold all business validation, email-first auth & `O-01` phone backup recovery (`auth.js`), simulated email/phone OTP & `DEMO_MODE` guard (`otp.js`), two-step hybrid ICAO TD3 passport KYC (`passport-mrz.js`, `kyc.js`), live account suspension, reactivation, immutable status audits & Read-Only profile (`account-status.js`), Fixed-Location Offices, employee agents, `50k`/`250k` exposure caps, customer Agent Directory & in-app verification (`agent.js`), Option B fixed-preset pending top-ups, Admin hand-in release, `shortage_hold` reconciliation & informational risk flags (`topup.js`, `handin.js`), external merchant website/CCP onboarding, manual verification (`O-07` starting the 30-day subscription clock on verification), Stream 1 B2B subscriptions (`O-06b`) & isolated merchant history (`merchant.js`), Merchant API keys/hashed secrets, Hosted Checkout sessions, password-confirmed Stream 2 `2%` (`200` bps) merchant fee split (`checkout.js`), daily CCP payout batch preparation (`1,000 DZD` configurable minimum + closeout leftover), simulated settlement & `delayed`/`failed`/`disputed`/`reversed` state machine (`payout.js`), pre-departure customer cash refunds (`0` fee, immediate atomic `locked_refund_balance` lock, self-cancel, 72h auto-expiry + pre-72h reminders, and Hybrid Option 4 walk-in Fixed-Office petty float `<= 20,000 DZD` vs. Admin-funded next-day `ready_for_pickup` disbursement in `refund.js`), centralized configurable limits & `Africa/Algiers` daily spend enforcement (`config.js`, `src/config/limits.js`), Admin conservation/audit/risk-queue queries (`admin-audit.js`), whole-DZD validation (`validation.js`), integer-centime math, row locking (`SELECT ... FOR UPDATE`), and atomic transactions (`wallet.js`).
 4. **Database (`src/db/`):** Uses **Drizzle ORM** (*Object-Relational Mapper*) and `pg` connection pooling (`src/db/index.js`) over PostgreSQL 16 (`src/db/schema.js`, `27` tables).
 
 ---
@@ -200,9 +200,9 @@ Services attach `.statusCode` (`400`, `401`, `403`, `404`, `409`) to domain erro
 
 ---
 
-## 5. Blendinar v1 Target Architecture Evolution *(Tasks 16–26 Implemented; Tasks 27–35 Planned)*
+## 5. Blendinar v1 Architecture Summary *(Tasks 16–34, Task 8, and Tasks 13–14 UI Built; Task 35 Demo Store Next)*
 
-As [`_docs/tasks.md`](../_docs/tasks.md) Milestones 1–9 are implemented on the `next-product` branch (`Tasks 16–26` implemented; `Tasks 27–35` remaining), the layered monolith expands cleanly while keeping the same 4-layer separation:
+All Milestones 1–8 and Milestone 9 backend APIs (`Tasks 16–34` & `Task 8`) plus all 5 React portals (`Tasks 13 & 14`; see [`07-frontend-portals.md`](./07-frontend-portals.md)) are implemented on `next-product`, preserving the same 4-layer separation. Only **Task 35** (connecting an external demonstration e-commerce website) remains next:
 
 ### Key Architectural Additions in Blendinar v1
 1. **4-Role & Live-Status Middleware (`src/middleware/`):**
@@ -233,7 +233,7 @@ flowchart TD
         ApiKeyAuth["requireMerchantApiKey (Hashed Secret Check)"]
     end
 
-    subgraph Services ["Blendinar v1 Domain Services (Planned)"]
+    subgraph Services ["Blendinar v1 Domain Services (Implemented)"]
         IdentitySvc["identity (Email OTP + Passport KYC)"]
         AgentSvc["agents (Offices, Directory, Exposure Caps)"]
         TopUpSvc["topups-handin (Option B Pending & Hand-In)"]
@@ -253,7 +253,7 @@ flowchart TD
     Services --> PG
 ```
 
-### Blendinar v1 Use-Case & System Boundary Diagram *(Planned)*
+### Blendinar v1 Use-Case & System Boundary Diagram *(All 5 Portals Built — Task 35 External Store Next)*
 
 ```mermaid
 flowchart LR
@@ -263,7 +263,7 @@ flowchart LR
         SimCCP["Simulated Algérie Poste CCP Destination"]
     end
 
-    subgraph Portals ["Blendinar 5 React Portals (Planned - Task 13 and Task 14)"]
+    subgraph Portals ["Blendinar 5 React Portals (Built - Task 13 and Task 14)"]
         CustUI["Customer Portal (3-State Wallet + Agent Directory)"]
         CheckoutUI["Hosted Checkout Page (Merchant Badge + 0 Customer Fee)"]
         AgentUI["Agent Portal (Passport Check, Top-Ups, Cash Refunds)"]

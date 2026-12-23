@@ -8,6 +8,7 @@ import {
   RegisterPage,
   VerifyOtpPage,
 } from './pages/AuthPages.jsx';
+import LandingPage from './pages/LandingPage.jsx';
 import CustomerPortal from './pages/CustomerPortal.jsx';
 import HostedCheckoutPage from './pages/HostedCheckoutPage.jsx';
 import AgentPortal from './pages/AgentPortal.jsx';
@@ -35,9 +36,12 @@ function ProtectedRoute({ allowedRoles, children }) {
   return children;
 }
 
-function RootRedirect() {
+function RootRoute() {
   const { isAuthenticated, user } = useAuth();
-  return <Navigate to={isAuthenticated ? getHomePathForRole(user?.role) : '/login'} replace />;
+  if (isAuthenticated) {
+    return <Navigate to={getHomePathForRole(user?.role)} replace />;
+  }
+  return <LandingPage />;
 }
 
 export default function App() {
@@ -46,7 +50,7 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
         <Routes>
-          <Route path="/" element={<RootRedirect />} />
+          <Route path="/" element={<RootRoute />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/verify-otp" element={<VerifyOtpPage />} />
@@ -92,7 +96,7 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<RootRedirect />} />
+          <Route path="*" element={<RootRoute />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

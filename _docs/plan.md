@@ -22,8 +22,8 @@ Every rule, scope decision, and assumption in this plan uses one of the followin
 
 ## Current Codebase Baseline vs. Blendinar v1 Target Scope
 
-- **Cohort Baseline v0 (Currently Implemented in `src/`):** The repository currently contains the submitted AI Dev Tools Zoomcamp 2026 baseline (`3` roles: `customer`, `merchant`, `admin`; phone-number registration + simulated SMS OTP; shop-float cash top-ups; 6-character 5-minute payment codes; **10 test files / 137 automated tests** under `tests/`; Docker Compose + CI; and a starter placeholder card in `src/client/App.jsx`).
-- **Blendinar v1 Target (Governed by This Plan):** Evolving on an approved development branch (`next-product`) into a 4-role simulated wallet and online merchant hosted-checkout platform with email-first auth (`+` optional phone), passport-only KYC, Option B employee-agent cash top-up hand-ins, external merchant hosted checkout with configurable merchant fees, daily simulated CCP payouts, pre-departure customer cash refunds, account suspension, and full React portals.
+- **Cohort Baseline v0 (Preserved on `main`):** Branch `main` preserves the submitted AI Dev Tools Zoomcamp 2026 baseline (`3` roles: `customer`, `merchant`, `admin`; phone-number registration + simulated SMS OTP; shop-float cash top-ups; 6-character 5-minute payment codes; **10 test files / 137 automated tests** under `tests/`; Docker Compose + CI; and a starter placeholder card in `src/client/App.jsx`).
+- **Blendinar v1 Target (`next-product` — M1–M9 Backend + 5 Portals Built; Task 35 Next):** On `next-product`, Milestones 1–8 + M9 Audit (`Tasks 16–34`, `Task 8`, **27 tables**, **17 migrations `drizzle/0000`–`0016`**, **25 test files / 154 tests**) and all 5 React portals (`Tasks 13 & 14`) are implemented. **Task 35** (connecting an external demonstration e-commerce website) is next.
 
 ---
 
@@ -355,7 +355,7 @@ All quantities below are measured in **integer centimes (`bigint`)**:
 | **0** | Initial empty system | 0 | 0 | 0 | 0 | 0 | 0 | **0** | 0 | **0** | `0 = 0` | `0 = 0 + 0` |
 | **1** | Agent records `10,000` DZD cash top-up (pending) | 0 | 0 | 0 | 0 | 0 | 0 | **0** | 10,000 | **10,000** | `0 = 0` | `10,000 = 10,000 + 0` |
 | **2** | Admin confirms `10,000` DZD cash hand-in | 10,000 | 0 | 0 | 0 | 0 | 0 | **10,000** | 0 | **10,000** | `10,000 = 10,000` | `10,000 = 0 + 10,000` |
-| **3** | Customer pays `6,000` DZD (`0` cust fee, `120` placeholder fee) | 4,000 | 0 | 5,880 | 120 | 0 | 0 | **10,000** | 0 | **10,000** | `10,000 = 10,000` | `10,000 = 0 + 10,000` |
+| **3** | Customer pays `6,000` DZD (`0` cust fee, `120` at `2%` fee) | 4,000 | 0 | 5,880 | 120 | 0 | 0 | **10,000** | 0 | **10,000** | `10,000 = 10,000` | `10,000 = 0 + 10,000` |
 | **4** | Admin settles `5,880` DZD daily CCP payout to Merchant | 4,000 | 0 | 0 | 120 | 0 | 5,880 | **10,000** | 0 | **10,000** | `10,000 = 10,000` | `10,000 = 0 + 10,000` |
 | **5** | Customer locks remaining `4,000` DZD for cash refund | 0 | 4,000 | 0 | 120 | 0 | 5,880 | **10,000** | 0 | **10,000** | `10,000 = 10,000` | `10,000 = 0 + 10,000` |
 | **6** | Agent verifies passport & pays `4,000` DZD cash refund | 0 | 0 | 0 | 120 | 4,000 | 5,880 | **10,000** | 0 | **10,000** | `10,000 = 10,000` | `10,000 = 0 + 10,000` |
@@ -709,7 +709,7 @@ Each check below must be provable by an automated real-DB test (`npm test`).
 6. **M6 — Customer Payment Flow & Transaction Fees (`Task 29`, `Task 8`) — `[MANDATORY MILESTONE STOP POINT — Lyna Review & Demo Approval]`:** Hosted Checkout payment confirmation, Stream 2 `2%` (`200` bps) configurable transaction fee & `0` customer fee (`Task 29`, `O-06 Confirmed`; cleanly separated from Stream 1 B2B subscriptions per `O-06b`), and centralized configurable limits (`Task 8`, `O-04 Delegated` / `O-07 Confirmed` `0 DZD` unverified live-payment block).
 7. **M7 — Daily Merchant CCP Payouts (`Task 30`) — `[MANDATORY MILESTONE STOP POINT — Lyna Review & Demo Approval]`:** Daily payout batch preparation (`00:00 Africa/Algiers UTC+1` cutoff) with Admin-configurable `1,000 DZD` minimum threshold + final closeout payout on account cancellation (settling already-earned payables regardless of merchant inactivity or `past_due` subscription state per `O-06b` & `O-08 Confirmed`, and documenting Smart Hybrid `>= 10,000 DZD` daily / `1,000–9,999 DZD` weekly and Weekly `0 DZD` minimum options), Admin simulated CCP settlement & `failed`/`reversed`/`disputed`/`delayed` states (`Task 30`, `O-08 Confirmed`).
 8. **M8 — Customer Refunds of Unused Balance (`Tasks 31–32`) — `[MANDATORY MILESTONE STOP POINT — Lyna Review & Demo Approval]`:** Pre-departure refund request, immediate atomic lock, self-cancel & 72h auto-expiry + pre-72h reminders (`Task 31`, `O-10 Confirmed`), and Hybrid Option 4 Agent passport verification, walk-in Fixed-Office petty float (`<= 20,000 DZD`) vs. Admin-funded next-day pickup (`> 20,000 DZD` -> `scheduled_next_day_pickup -> ready_for_pickup`) & reconciliation (`Task 32`, `O-09 Confirmed`).
-9. **M9 — Administration, Portals, Demonstration Merchant & Verification (`Tasks 33–34, 13–14, 35`) — `[MANDATORY MILESTONE STOP POINTS per Major Frontend Area]`:** Admin config/risk/two-part conservation audit APIs (`Task 33`, awaiting Section 5.6 sign-off), 50-request stress & conservation suite (`Task 34`), Customer & Hosted Checkout UI including persistent banners, in-app bell/feed notifications, confirmation modals & zero-tracking-cookie policy per Section 6.10 & `_docs/design-system.md` (`Task 13`), Agent/Merchant/Admin Portals including subscription status/renewal views (`Task 14`), and Demo E-Commerce Website integration (`Task 35`).
+9. **M9 — Administration, Portals, Demonstration Merchant & Verification (`Tasks 33–34, 13–14, 35`) — `[MANDATORY MILESTONE STOP POINTS per Major Frontend Area]`:** Admin config/risk/two-part conservation audit APIs (`Task 33`, Section 5.6 `Confirmed`), 50-request stress & conservation suite (`Task 34`), Customer & Hosted Checkout UI including persistent banners, in-app bell/feed notifications, confirmation modals & zero-tracking-cookie policy per Section 6.10 & `_docs/design-system.md` (`Task 13`), Agent/Merchant/Admin Portals including subscription status/renewal views (`Task 14`), and Demo E-Commerce Website integration (`Task 35`).
 
 ---
 
@@ -729,7 +729,7 @@ The following items are **explicitly excluded from Blendinar v1**:
 10. **Agent commissions, bonuses, payroll, or salary management** (**Confirmed** outside v1).
 11. **Real bank, BaridiMob, or Algérie Poste CCP API integrations** (for payouts or top-ups) (**Future**).
 12. **Multi-currency wallets, FX conversion, or international/post-departure bank refunds** (**Future**).
-13. **Customer-to-customer peer transfers (`R10`, resolved via `O-11 Delegated` as strictly `Future`), Admin erroneous-transaction reversals (`R11`), Support-agent role, and Arabic/French UI localization** (**Future**).
+13. **Customer-to-customer peer transfers (`R10`, resolved via `O-11 Delegated` as strictly `Future`), Admin erroneous-transaction reversals (`R11`), Support-agent role, and Arabic UI localization** (**Future**; `EN | FR` UI toggle implemented on `next-product`).
 14. **AI Assistant / AI Milestone:** **Explicitly Dropped** (not postponed to future scope).
 
 ---
@@ -770,7 +770,7 @@ The following items are **explicitly excluded from Blendinar v1**:
 ### 10.4 Historical Baseline Defaults Retained as `Proposed` (Preserved from Cohort v0)
 
 The following technical defaults from Cohort Baseline v0 remain retained as **Proposed** (never silently promoted to `Confirmed` unless explicitly confirmed):
-- **Single-use checkout/payment request expiry:** 5 minutes (`Proposed`; Cohort v0 `Assumed`, implemented for 6-char codes in `src/services/payment.js`).
+- **Single-use checkout/payment request expiry:** 5 minutes (`Proposed`; Cohort v0 `Assumed` for 6-char codes on `main`, implemented for Hosted Checkout sessions in `src/services/checkout.js` on `next-product`).
 - **Interface language:** English-first in v1 (`Proposed`; Arabic and French localization remain `Future`).
 - **Initial admin account creation:** Created via an idempotent setup script (`src/scripts/seed-admin.js`) reading environment-configured credentials (`Proposed` — never hardcode default credentials in docs).
 - **Merchant pre-approval evolution:** Historical *"shop must be approved before use"* (`Assumed`) is superseded by **`R9-B`** manual Merchant verification (`Verified Merchant` vs. `Unverified Merchant` with lower transaction limits).

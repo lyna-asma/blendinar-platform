@@ -4,8 +4,10 @@ import StatusBadge from '../../components/StatusBadge.jsx';
 import { apiFetch } from '../../lib/api.js';
 import { buildSampleTd3Mrz } from '../../lib/mrzDemo.js';
 import { formatDateTime } from '../../lib/format.js';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 export default function KycSection({ token, user, kyc, readOnly, onRefresh }) {
+  const { t } = useLanguage();
   const [mrzLine1, setMrzLine1] = useState('');
   const [mrzLine2, setMrzLine2] = useState('');
   const [issuingCountry, setIssuingCountry] = useState('FRA');
@@ -65,13 +67,8 @@ export default function KycSection({ token, user, kyc, readOnly, onRefresh }) {
               <FileBadge2 className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h2 className="text-lg font-bold text-slate-900">
-                Two-Step Hybrid Passport KYC (O-02)
-              </h2>
-              <p className="text-sm text-slate-600">
-                Step 1 validates your 2-line ICAO TD3 MRZ (no passport photos stored). Step 2 is an
-                in-person Agent Approve/Reject check at your first cash top-up.
-              </p>
+              <h2 className="text-lg font-bold text-slate-900">{t('kyc.title')}</h2>
+              <p className="text-sm text-slate-600">{t('kyc.subtitle')}</p>
             </div>
           </div>
           <StatusBadge status={kyc?.kycStatus || 'unverified_passport'} />
@@ -79,25 +76,25 @@ export default function KycSection({ token, user, kyc, readOnly, onRefresh }) {
 
         <dl className="mt-5 grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <dt className="text-xs font-medium text-slate-500">Top-Up Eligible</dt>
+            <dt className="text-xs font-medium text-slate-500">{t('kyc.eligible')}</dt>
             <dd className="mt-1 font-semibold text-slate-900">
               {kyc?.topUpEligible ? 'Yes — Unlocked' : 'Not Yet'}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-500">Masked Passport Hint</dt>
+            <dt className="text-xs font-medium text-slate-500">{t('kyc.maskedHint')}</dt>
             <dd className="mt-1 font-mono font-semibold text-slate-900">
               {verification?.maskedHint || '—'}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-500">Issuing Country</dt>
+            <dt className="text-xs font-medium text-slate-500">{t('kyc.country')}</dt>
             <dd className="mt-1 font-semibold text-slate-900">
               {verification?.issuingCountry || '—'}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-500">Expires</dt>
+            <dt className="text-xs font-medium text-slate-500">{t('kyc.expires')}</dt>
             <dd className="mt-1 font-semibold text-slate-900">
               {verification?.expiresAt ? formatDateTime(verification.expiresAt) : '—'}
             </dd>
@@ -124,9 +121,7 @@ export default function KycSection({ token, user, kyc, readOnly, onRefresh }) {
       {canSubmit && (
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-base font-bold text-slate-900">
-              Step 1: Submit ICAO TD3 Passport MRZ Pre-Scan
-            </h3>
+            <h3 className="text-base font-bold text-slate-900">{t('kyc.step1Title')}</h3>
             <div className="flex items-center gap-2">
               <label htmlFor="sample-country" className="sr-only">
                 Sample issuing country
@@ -145,7 +140,7 @@ export default function KycSection({ token, user, kyc, readOnly, onRefresh }) {
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-600"
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Fill Sample Valid MRZ
+                {t('kyc.fillSample')}
               </button>
             </div>
           </div>
@@ -201,7 +196,7 @@ export default function KycSection({ token, user, kyc, readOnly, onRefresh }) {
               disabled={submitting}
               className="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:opacity-60"
             >
-              {submitting ? 'Validating MRZ...' : 'Submit Passport MRZ Pre-Scan'}
+              {submitting ? t('common.loading') : t('kyc.submitMrz')}
             </button>
           </form>
         </section>

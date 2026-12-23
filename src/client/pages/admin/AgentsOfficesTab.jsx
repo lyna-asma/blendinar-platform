@@ -162,7 +162,7 @@ export default function AgentsOfficesTab({ token, offices, agents, onRefresh, on
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
-        <h2 className="text-lg font-bold text-slate-900">Fixed-Location Offices &amp; Refund Petty Float (O-09)</h2>
+        <h2 className="text-lg font-bold text-slate-900">Fixed-Location Offices &amp; Refund Petty Float</h2>
 
         <form onSubmit={handleCreateOffice} className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
           <input required placeholder="Office name" value={officeForm.name} onChange={(e) => setOfficeForm({ ...officeForm, name: e.target.value })} className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm" />
@@ -226,7 +226,7 @@ export default function AgentsOfficesTab({ token, offices, agents, onRefresh, on
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
-        <h2 className="text-lg font-bold text-slate-900">Employee Agents (O-04)</h2>
+        <h2 className="text-lg font-bold text-slate-900">Employee Agents</h2>
         <form onSubmit={handleCreateAgent} className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
           <input required placeholder="Full name" value={agentForm.name} onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value })} className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm" />
           <input required type="email" placeholder="Email" value={agentForm.email} onChange={(e) => setAgentForm({ ...agentForm, email: e.target.value })} className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm" />

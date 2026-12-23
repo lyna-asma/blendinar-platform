@@ -75,10 +75,10 @@ export default function HandInsTab({ token, handIns, shortageAudits, onRefresh, 
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-slate-900">Option B Cash Hand-In Batches</h2>
+        <h2 className="text-lg font-bold text-slate-900">Cash Hand-In Batches</h2>
         <p className="mt-1 text-xs text-slate-600">
-          Exact match releases customer Spendable Balances atomically. Any shortage places the
-          entire batch into <code>shortage_hold</code> (0 ambiguous releases, O-05).
+          Exact match releases customer spendable balances atomically. Any shortage places the
+          entire batch on hold until reconciled.
         </p>
 
         {handIns.length === 0 ? (
