@@ -5,9 +5,11 @@ import Layout from '../components/Layout.jsx';
 import DemoOtpHint from '../components/DemoOtpHint.jsx';
 import { apiFetch } from '../lib/api.js';
 import { getHomePathForRole, useAuth } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 export function LoginPage() {
   const { setSession } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const fromPath = location.state?.from || null;
@@ -49,15 +51,12 @@ export function LoginPage() {
           <div className="mb-6 text-center">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              Simulated DZD Wallet
+              {t('auth.badge')}
             </span>
             <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
-              Sign in to Blendinar
+              {t('auth.loginTitle')}
             </h1>
-            <p className="mt-1.5 text-sm text-slate-600">
-              Access your Customer, Agent, Merchant, or Admin portal. Your session stays strictly in
-              this tab until you close it or sign out.
-            </p>
+            <p className="mt-1.5 text-sm text-slate-600">{t('auth.loginSubtitle')}</p>
           </div>
 
           {fromPath && (
@@ -79,7 +78,7 @@ export function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="login-email" className="block text-sm font-medium text-slate-800">
-                Email address
+                {t('auth.email')}
               </label>
               <input
                 id="login-email"
@@ -96,13 +95,13 @@ export function LoginPage() {
             <div>
               <div className="flex items-center justify-between">
                 <label htmlFor="login-password" className="block text-sm font-medium text-slate-800">
-                  Password
+                  {t('auth.password')}
                 </label>
                 <Link
                   to="/recover-password"
                   className="text-xs font-semibold text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-600"
                 >
-                  Forgot password?
+                  {t('auth.forgotPassword')}
                 </Link>
               </div>
               <input
@@ -122,20 +121,20 @@ export function LoginPage() {
               disabled={submitting}
               className="flex w-full min-h-11 items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:opacity-60"
             >
-              {submitting ? 'Signing in...' : 'Sign In'}
+              {submitting ? t('auth.signingIn') : t('nav.signIn')}
             </button>
           </form>
 
           <div className="mt-6 border-t border-slate-200 pt-4 text-center text-sm text-slate-600">
-            New to Blendinar?{' '}
+            {t('auth.newTo')}{' '}
             <Link to="/register" className="font-semibold text-emerald-700 hover:underline">
-              Create an account
+              {t('auth.createLink')}
             </Link>
           </div>
           <div className="mt-2 text-center text-xs text-slate-500">
-            Need to verify an email code?{' '}
+            {t('auth.needVerify')}{' '}
             <Link to="/verify-otp" className="font-medium text-slate-700 hover:underline">
-              Verify Email OTP
+              {t('auth.verifyOtpLink')}
             </Link>
           </div>
         </div>
@@ -145,6 +144,7 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [role, setRole] = useState('customer');
   const [name, setName] = useState('');
@@ -197,17 +197,12 @@ export function RegisterPage() {
       <div className="mx-auto max-w-xl py-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Create your Blendinar account
+            {t('auth.registerTitle')}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Register with your email address — phone number is optional for tourists without an
-            Algerian SIM. Employee Agents are onboarded only by an Administrator.
-          </p>
+          <p className="mt-1 text-sm text-slate-600">{t('auth.registerSubtitle')}</p>
 
           <div className="mt-5 space-y-2">
-            <p className="text-sm font-semibold text-slate-800">
-              1. Choose your account type
-            </p>
+            <p className="text-sm font-semibold text-slate-800">{t('auth.chooseType')}</p>
             <div className="grid grid-cols-2 gap-3" role="group" aria-label="Account type">
             <button
               type="button"
@@ -219,7 +214,7 @@ export function RegisterPage() {
               }`}
             >
               <User className="h-4 w-4" aria-hidden="true" />
-              Customer / Tourist
+              {t('auth.customerType')}
             </button>
             <button
               type="button"
@@ -231,12 +226,15 @@ export function RegisterPage() {
               }`}
             >
               <Store className="h-4 w-4" aria-hidden="true" />
-              Online Merchant
+              {t('auth.merchantType')}
             </button>
             </div>
             <p className="text-xs text-slate-500">
-              Currently selected: <strong>{role === 'merchant' ? 'Online Merchant' : 'Customer / Tourist'}</strong>.
-              Employee Agents are created by an Admin, and Admins are created via the seed script.
+              {t('auth.selectedLabel')}{' '}
+              <strong>
+                {role === 'merchant' ? t('auth.merchantType') : t('auth.customerType')}
+              </strong>
+              . {t('auth.roleHint')}
             </p>
           </div>
 
@@ -399,14 +397,14 @@ export function RegisterPage() {
               disabled={submitting}
               className="flex w-full min-h-11 items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:opacity-60"
             >
-              {submitting ? 'Creating account...' : 'Create Account & Send Email OTP'}
+              {submitting ? t('auth.creatingAccount') : t('auth.registerSubmit')}
             </button>
           </form>
 
           <p className="mt-5 text-center text-sm text-slate-600">
-            Already registered?{' '}
+            {t('auth.alreadyRegistered')}{' '}
             <Link to="/login" className="font-semibold text-emerald-700 hover:underline">
-              Sign in
+              {t('nav.signIn')}
             </Link>
           </p>
         </div>
@@ -416,6 +414,7 @@ export function RegisterPage() {
 }
 
 export function VerifyOtpPage() {
+  const { t } = useLanguage();
   const location = useLocation();
   const initialEmail = new URLSearchParams(location.search).get('email') || '';
 
@@ -452,8 +451,8 @@ export function VerifyOtpPage() {
               <Mail className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h1 className="text-xl font-bold text-slate-900">Verify your email OTP</h1>
-              <p className="text-xs text-slate-600">Step 1 before passport KYC or wallet login</p>
+              <h1 className="text-xl font-bold text-slate-900">{t('auth.verifyTitle')}</h1>
+              <p className="text-xs text-slate-600">{t('auth.verifySubtitle')}</p>
             </div>
           </div>
 
@@ -540,6 +539,7 @@ export function VerifyOtpPage() {
 }
 
 export function RecoverPasswordPage() {
+  const { t } = useLanguage();
   const [phone, setPhone] = useState('');
   const [otpRequested, setOtpRequested] = useState(false);
   const [code, setCode] = useState('');
@@ -594,10 +594,8 @@ export function RecoverPasswordPage() {
               <Phone className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h1 className="text-xl font-bold text-slate-900">Backup Phone Recovery</h1>
-              <p className="text-xs text-slate-600">
-                Reset your password using an optional verified backup phone (O-01)
-              </p>
+              <h1 className="text-xl font-bold text-slate-900">{t('auth.recoverTitle')}</h1>
+              <p className="text-xs text-slate-600">{t('auth.recoverSubtitle')}</p>
             </div>
           </div>
 

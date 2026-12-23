@@ -10,6 +10,7 @@ import {
   XCircle,
   Banknote,
 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 const STATUS_META = {
   active: {
@@ -160,19 +161,21 @@ const STATUS_META = {
 };
 
 export default function StatusBadge({ status, labelOverride = null }) {
+  const { t } = useLanguage();
   const meta = STATUS_META[status] || {
     label: status ? String(status).replace(/_/g, ' ') : 'Unknown',
     className: 'bg-slate-100 text-slate-700 border-slate-300',
     Icon: Clock,
   };
   const Icon = meta.Icon;
+  const translatedLabel = status ? t(`status.${status}`, meta.label) : meta.label;
 
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${meta.className}`}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>{labelOverride || meta.label}</span>
+      <span>{labelOverride || translatedLabel}</span>
     </span>
   );
 }

@@ -1,34 +1,67 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Activity, LogOut, Shield, Wallet } from 'lucide-react';
+import { Activity, Globe, LogOut, Shield, Wallet } from 'lucide-react';
 import { useAuth, getHomePathForRole } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { apiFetch } from '../lib/api.js';
 
 export function SimulatedMoneyBanner() {
+  const { t } = useLanguage();
   return (
     <div
       role="note"
-      aria-label="Simulated money notice"
+      aria-label={t('banner.simulated')}
       className="w-full border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs sm:text-sm text-amber-950"
     >
-      <p className="font-medium leading-snug">
-        Simulated Money Notice: All balances, cash top-ups, merchant payouts, and cash refunds on{' '}
-        <span className="font-bold">Blendinar</span> are 100% fake / simulated DZD for educational
-        demonstration — not real banking or payment processing.
-      </p>
+      <p className="font-medium leading-snug">{t('banner.simulated')}</p>
     </div>
   );
 }
 
 export function EssentialStorageFooter() {
+  const { t } = useLanguage();
   return (
     <footer className="w-full border-t border-slate-200 bg-white px-4 py-3.5 text-center text-xs text-slate-600">
-      Essential session storage only — no tracking cookies. Simulated DZD educational prototype.
+      {t('footer.notice')}
     </footer>
   );
 }
 
+export function LanguageToggle() {
+  const { lang, setLang } = useLanguage();
+  return (
+    <div
+      className="inline-flex items-center rounded-lg border border-slate-300 bg-white p-0.5 text-xs font-semibold"
+      role="group"
+      aria-label="Language selector"
+    >
+      <Globe className="ms-1.5 me-1 h-3.5 w-3.5 text-slate-500 hidden sm:block" aria-hidden="true" />
+      <button
+        type="button"
+        onClick={() => setLang('en')}
+        aria-pressed={lang === 'en'}
+        className={`min-h-8 rounded-md px-2 py-1 focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+          lang === 'en' ? 'bg-emerald-600 text-white' : 'text-slate-700 hover:bg-slate-100'
+        }`}
+      >
+        EN
+      </button>
+      <button
+        type="button"
+        onClick={() => setLang('fr')}
+        aria-pressed={lang === 'fr'}
+        className={`min-h-8 rounded-md px-2 py-1 focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+          lang === 'fr' ? 'bg-emerald-600 text-white' : 'text-slate-700 hover:bg-slate-100'
+        }`}
+      >
+        FR
+      </button>
+    </div>
+  );
+}
+
 export function ApiHealthBadge() {
+  const { t } = useLanguage();
   const [status, setStatus] = useState('checking');
 
   useEffect(() => {
@@ -59,7 +92,11 @@ export function ApiHealthBadge() {
     >
       <Activity className="h-3.5 w-3.5" aria-hidden="true" />
       <span>
-        {status === 'online' ? 'API Online' : status === 'offline' ? 'API Offline' : 'Checking API'}
+        {status === 'online'
+          ? t('api.online')
+          : status === 'offline'
+            ? t('api.offline')
+            : t('api.checking')}
       </span>
     </span>
   );
@@ -67,6 +104,7 @@ export function ApiHealthBadge() {
 
 export default function Layout({ children, rightSlot = null }) {
   const { isAuthenticated, user, logout } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -96,6 +134,7 @@ export default function Layout({ children, rightSlot = null }) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <LanguageToggle />
             {rightSlot}
 
             {isAuthenticated ? (
@@ -113,7 +152,7 @@ export default function Layout({ children, rightSlot = null }) {
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                 >
                   <LogOut className="h-4 w-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">Sign Out</span>
+                  <span className="hidden sm:inline">{t('nav.signOut')}</span>
                 </button>
               </>
             ) : (
@@ -122,13 +161,13 @@ export default function Layout({ children, rightSlot = null }) {
                   to="/login"
                   className="inline-flex min-h-10 items-center rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                 >
-                  Sign In
+                  {t('nav.signIn')}
                 </Link>
                 <Link
                   to="/register"
                   className="inline-flex min-h-10 items-center rounded-lg bg-emerald-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                 >
-                  Create Account
+                  {t('nav.createAccount')}
                 </Link>
               </nav>
             )}

@@ -233,6 +233,7 @@ export async function getAgentTopUps(agentUserId, dbClient = db) {
     },
     topUps: rows.map(({ topUp, customer }) => ({
       id: topUp.id,
+      handInId: topUp.handInId ?? null,
       amountDinars: Math.trunc(Number(topUp.amountCentimes) / 100),
       amountCentimes: Number(topUp.amountCentimes),
       status: topUp.status,

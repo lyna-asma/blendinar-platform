@@ -16,6 +16,7 @@ import {
 import Layout from '../components/Layout.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { apiFetch } from '../lib/api.js';
 import { formatDateTime, formatDzd } from '../lib/format.js';
 import NotificationsButton from './customer/NotificationsDrawer.jsx';
@@ -25,16 +26,17 @@ import RefundsSection from './customer/RefundsSection.jsx';
 import SecuritySection from './customer/SecuritySection.jsx';
 
 const TABS = [
-  { id: 'overview', label: 'Overview', Icon: Wallet },
-  { id: 'kyc', label: 'Passport KYC', Icon: FileBadge2 },
-  { id: 'agents', label: 'Agents & Top-Ups', Icon: Users },
-  { id: 'refunds', label: 'Cash Refunds', Icon: Banknote },
-  { id: 'transactions', label: 'Transactions', Icon: Clock },
-  { id: 'security', label: 'Security', Icon: Shield },
+  { id: 'overview', labelKey: 'cust.tab.overview', Icon: Wallet },
+  { id: 'kyc', labelKey: 'cust.tab.kyc', Icon: FileBadge2 },
+  { id: 'agents', labelKey: 'cust.tab.agents', Icon: Users },
+  { id: 'refunds', labelKey: 'cust.tab.refunds', Icon: Banknote },
+  { id: 'transactions', labelKey: 'cust.tab.transactions', Icon: Clock },
+  { id: 'security', labelKey: 'cust.tab.security', Icon: Shield },
 ];
 
 export default function CustomerPortal() {
   const { token, user, updateUserStatus, logout } = useAuth();
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -146,7 +148,9 @@ export default function CustomerPortal() {
         className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-60"
       >
         <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
-        <span className="hidden sm:inline">{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+        <span className="hidden sm:inline">
+          {refreshing ? t('common.refreshing') : t('common.refresh')}
+        </span>
       </button>
       <NotificationsButton
         notifications={notifications}
@@ -163,7 +167,7 @@ export default function CustomerPortal() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Welcome, {profile?.name || user?.name}
+              {t('cust.welcome')} {profile?.name || user?.name}
             </h1>
             <p className="text-sm text-slate-600">{profile?.email || user?.email}</p>
           </div>
@@ -182,11 +186,8 @@ export default function CustomerPortal() {
             <div className="flex items-start gap-2.5">
               <Ban className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" aria-hidden="true" />
               <div className="space-y-1">
-                <p className="font-bold">Account Suspended — Read-Only Mode (O-03)</p>
-                <p className="text-xs leading-relaxed">
-                  Your balances, pending top-ups, locked refunds, and transaction history are safely
-                  preserved. All financial and state-changing actions are disabled.
-                </p>
+                <p className="font-bold">{t('cust.suspendedTitle')}</p>
+                <p className="text-xs leading-relaxed">{t('cust.suspendedDesc')}</p>
                 {(profile?.suspension?.reason || balance?.suspendedReason) && (
                   <p className="text-xs">
                     <strong>Reason:</strong>{' '}
@@ -206,16 +207,14 @@ export default function CustomerPortal() {
               <div>
                 <p className="font-semibold">
                   {kyc.kycStatus === 'prechecked_pending_agent'
-                    ? 'Passport MRZ pre-scan submitted — bring your physical passport to an Agent'
+                    ? t('cust.kycPendingMsg')
                     : kyc.kycStatus === 'pending_admin_review'
-                      ? 'Passport verification is pending Admin review'
+                      ? t('cust.kycAdminMsg')
                       : kyc.kycStatus === 'passport_rejected'
-                        ? 'Passport verification rejected — please review reason and resubmit'
-                        : 'Passport verification required before cash top-ups'}
+                        ? t('cust.kycRejectedMsg')
+                        : t('cust.kycRequiredMsg')}
                 </p>
-                <p className="text-xs text-amber-900">
-                  Cash top-ups unlock after Step 1 (MRZ pre-scan) and Step 2 (Agent physical check).
-                </p>
+                <p className="text-xs text-amber-900">{t('cust.kycSubHint')}</p>
               </div>
             </div>
             {activeTab !== 'kyc' && (
@@ -226,8 +225,8 @@ export default function CustomerPortal() {
               >
                 {kyc.kycStatus === 'prechecked_pending_agent' ||
                 kyc.kycStatus === 'pending_admin_review'
-                  ? 'View KYC Status'
-                  : 'Open Passport KYC'}
+                  ? t('cust.kycView')
+                  : t('cust.kycOpen')}
               </button>
             )}
           </div>
@@ -247,7 +246,7 @@ export default function CustomerPortal() {
           aria-label="Customer portal sections"
           className="flex gap-1.5 overflow-x-auto border-b border-slate-200 pb-2"
         >
-          {TABS.map(({ id, label, Icon }) => {
+          {TABS.map(({ id, labelKey, Icon }) => {
             const active = activeTab === id;
             return (
               <button
@@ -261,7 +260,7 @@ export default function CustomerPortal() {
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
-                {label}
+                {t(labelKey)}
               </button>
             );
           })}
@@ -281,22 +280,20 @@ export default function CustomerPortal() {
               <article className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
-                    Spendable Balance
+                    {t('cust.bal.spendable')}
                   </span>
                   <Wallet className="h-5 w-5 text-emerald-600" aria-hidden="true" />
                 </div>
                 <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
                   {formatDzd(spendableDinars)}
                 </p>
-                <p className="mt-1.5 text-xs text-slate-600">
-                  Confirmed by Admin. Available now for Hosted Checkout and cash refund requests.
-                </p>
+                <p className="mt-1.5 text-xs text-slate-600">{t('cust.bal.spendableHint')}</p>
               </article>
 
               <article className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5 shadow-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wide text-amber-900">
-                    Pending Top-Ups
+                    {t('cust.bal.pending')}
                   </span>
                   <Clock className="h-5 w-5 text-amber-700" aria-hidden="true" />
                 </div>
@@ -304,14 +301,14 @@ export default function CustomerPortal() {
                   {formatDzd(pendingDinars)}
                 </p>
                 <p className="mt-1.5 text-xs font-semibold text-amber-900">
-                  Not yet spendable — awaiting Admin confirmation of Agent cash hand-in (Option B).
+                  {t('cust.bal.pendingHint')}
                 </p>
               </article>
 
               <article className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5 shadow-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wide text-indigo-900">
-                    Locked for Refund
+                    {t('cust.bal.locked')}
                   </span>
                   <Lock className="h-5 w-5 text-indigo-700" aria-hidden="true" />
                 </div>
@@ -319,25 +316,21 @@ export default function CustomerPortal() {
                   {formatDzd(lockedDinars)}
                 </p>
                 <p className="mt-1.5 text-xs font-semibold text-indigo-900">
-                  Reserved for cash pickup — cannot be spent again.
+                  {t('cust.bal.lockedHint')}
                 </p>
               </article>
             </section>
 
             {/* Pre-Departure Refund Planning Banner (O-09 Confirmed) */}
             <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-xs leading-relaxed text-indigo-950">
-              <strong className="font-semibold">Pre-Departure Refund Planning Notice: </strong>
-              Walk-in cash refunds up to <strong>20,000 DZD</strong> are paid from Fixed-Location
-              Office petty float while supplies last. Refunds above <strong>20,000 DZD</strong> (or
-              when office float is low) schedule a <strong>next-day pickup</strong> funded by Admin
-              treasury — please request refunds at least <strong>24 hours</strong> before departing
-              Algeria.
+              <strong className="font-semibold">{t('cust.refundNoticeTitle')} </strong>
+              {t('cust.refundNoticeBody')}
             </div>
 
             {pendingItems.length > 0 && (
               <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-xs">
                 <h2 className="text-base font-bold text-slate-900">
-                  Pending Cash Top-Ups (Not Yet Spendable)
+                  {t('cust.pendingListTitle')}
                 </h2>
                 <ul className="mt-3 divide-y divide-slate-100 text-sm">
                   {pendingItems.map((item) => (
@@ -364,17 +357,17 @@ export default function CustomerPortal() {
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-900">Recent Transactions</h2>
+                <h2 className="text-base font-bold text-slate-900">{t('cust.recentTx')}</h2>
                 <button
                   type="button"
                   onClick={() => setActiveTab('transactions')}
                   className="text-xs font-semibold text-emerald-700 hover:underline"
                 >
-                  View all
+                  {t('common.viewAll')}
                 </button>
               </div>
               {transactions.length === 0 ? (
-                <p className="mt-4 text-sm text-slate-500">No ledger transactions yet.</p>
+                <p className="mt-4 text-sm text-slate-500">{t('cust.noTx')}</p>
               ) : (
                 <ul className="mt-3 divide-y divide-slate-100 text-sm">
                   {transactions.slice(0, 5).map((tx) => (
@@ -410,9 +403,9 @@ export default function CustomerPortal() {
           />
         ) : activeTab === 'transactions' ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h2 className="text-lg font-bold text-slate-900">Append-Only Transaction History</h2>
+            <h2 className="text-lg font-bold text-slate-900">{t('cust.allTx')}</h2>
             {transactions.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500">No transactions yet.</p>
+              <p className="mt-4 text-sm text-slate-500">{t('cust.noTx')}</p>
             ) : (
               <ul className="mt-4 divide-y divide-slate-100 text-sm">
                 {transactions.map((tx) => (

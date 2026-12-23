@@ -514,7 +514,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 - **Open owner decisions:** `Requires Lyna approval of Proposed Section 5.6 Two-Part Financial Conservation Invariant (inherited via Task 33 & Milestones 4–8).`
 
 #### Task 13: React Frontend — Customer Portal, Agent Directory, 3-State Wallet, Refunds & Hosted Checkout
-- **Status:** `In Progress — Task 13A Complete (Stop Point Pending Review); Task 13B Hosted Checkout Next` *(aligns baseline Task 13 / Issue `#18`; **MANDATORY STOP POINT per major frontend area**)*
+- **Status:** `Completed (UI Built — Pending Final Live DB Walkthrough)` *(aligns baseline Task 13 / Issue `#18`; **MANDATORY STOP POINT per major frontend area**)*
 - **Goal:** Build the React 19 + Tailwind CSS 4 Customer Portal and Blendinar Hosted Payment Page strictly matching [`_docs/design-system.md`](./design-system.md) and agreed backend APIs, including persistent contextual banners, in-app bell/feed notifications & reminders (`_docs/plan.md` Section 6.10), confirmation modals, and Blendinar's zero-tracking-cookie essential-only policy.
 - **In plain words:** Replaces the starter card with clean, mobile-friendly screens where tourists sign up by email, pre-scan passport MRZ for Agent counter confirmation, find agents, verify an agent in-app, clearly see Spendable vs. Pending (*Not yet spendable*) vs. Locked-for-Refund balances, pay external websites on Hosted Checkout (`0 DZD` fee), and manage pre-departure cash refunds with clear pickup/expiry reminders and zero intrusive tracking cookie pop-ups.
 - **Product plan rules & requirements:** `_docs/plan.md` `R7-B`, `R7-C`, `R8-B`, `R9-B`, `R14`, `R15`, Section `6.10`; `_docs/design-system.md` all sections (including Sections 3 & 5).
@@ -538,7 +538,7 @@ This backlog preserves all **15 historical Cohort Baseline v0 tasks (`Task 1`–
 - **Open owner decisions:** `None` (all API contracts finalized before Milestone 9).
 
 #### Task 14: React Frontend — Agent Portal, Merchant Portal & Administrator Operational Dashboard
-- **Status:** `Ready for Grooming / Active Blendinar v1` *(aligns baseline Task 14 / Issue `#19`; **MANDATORY STOP POINT per major frontend area**)*
+- **Status:** `Completed (UI Built — Stop Point 14C Pending Review; Task 35 Demo Store Next)` *(aligns baseline Task 14 / Issue `#19`; **MANDATORY STOP POINT per major frontend area**)*
 - **Goal:** Build the React 19 + Tailwind CSS 4 portals for employee **Agents**, external **Merchants**, and **Administrators** strictly matching [`_docs/design-system.md`](./design-system.md) (Sections 3 & 5) and `_docs/plan.md` Section 6.10.
 - **In plain words:** Gives Blendinar Agents screens to verify passports via side-by-side Approve/Reject modals (`O-02` — zero manual typing), record fixed-preset cash top-ups, monitor `80%` exposure cap warnings, and fulfill walk-in or next-day refunds (`O-09`); gives Merchants screens for API keys, sales/fee history, and daily CCP payouts; and gives Admins full controls, notification queue badges, confirmation modals, and conservation inspection.
 - **Product plan rules & requirements:** `_docs/plan.md` Sections `3`, `6.3`–`6.10`; `_docs/design-system.md` all sections (including Sections 3 & 5).
